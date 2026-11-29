@@ -815,7 +815,7 @@ Item         Qty      Total
               <table className="w-full text-left border-collapse min-w-[600px]">
                 <thead>
                   <tr className="bg-gray-800 text-white">
-                    <th className="p-3 md:p-4 font-bold text-xs md:text-sm">Date & Time</th>
+                    <th className="p-3 md:p-4 font-bold text-xs md:text-sm">Bill No. & Date</th>
                     <th className="p-3 md:p-4 font-bold text-xs md:text-sm">Customer</th>
                     <th className="p-3 md:p-4 font-bold text-xs md:text-sm">Items Bought</th>
                     <th className="p-3 md:p-4 font-bold text-xs md:text-sm">Discount</th>
@@ -828,7 +828,10 @@ Item         Qty      Total
                   ) : (
                     filteredOrders.map(order => (
                       <tr key={order.id} className="hover:bg-gray-50">
-                        <td className="p-3 md:p-4 text-xs font-mono text-gray-600">{new Date(order.timestamp).toLocaleString()}</td>
+                        <td className="p-3 md:p-4 text-xs">
+                          <p className="font-bold text-blue-600 text-sm">{order.billNumber || 'N/A'}</p>
+                          <p className="font-mono text-gray-500 mt-0.5">{new Date(order.timestamp).toLocaleString()}</p>
+                        </td>
                         <td className="p-3 md:p-4 font-bold text-xs md:text-sm">{order.customerName} <br/><span className="text-[10px] text-gray-400">{order.customerPhone}</span></td>
                         <td className="p-3 md:p-4 text-xs text-gray-600">{order.items.map((i:any) => `${i.name} (x${i.qty})`).join(', ')}</td>
                         <td className="p-3 md:p-4 text-orange-500 text-xs md:text-sm font-bold">{order.discountAmount > 0 ? `- ₹${order.discountAmount.toFixed(2)}` : '-'}</td>
