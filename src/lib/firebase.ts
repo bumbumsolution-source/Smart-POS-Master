@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth"; // 👈 1. Auth इम्पोर्ट करें
+import { getAuth } from "firebase/auth"; 
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -14,6 +14,10 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const db = getFirestore(app);
-const auth = getAuth(app); // 👈 2. Auth इनिशियलाइज़ करें
+const auth = getAuth(app); 
 
-export { app, db, auth }; // 👈 3. auth को भी एक्सपोर्ट करें
+// Named exports (आपके नए Retail POS के लिए)
+export { app, db, auth }; 
+
+// Default export (आपके पुराने Food POS के एरर को फिक्स करने के लिए)
+export default app;
