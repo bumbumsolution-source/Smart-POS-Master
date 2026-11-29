@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { ShoppingBag, Printer, Search, Trash2, User, Phone, Tag, Shirt, ScanBarcode, Menu, Users, Truck, PackagePlus, Settings, X, QrCode, Bluetooth, BarChart3, Calendar, ArrowLeft, Edit3, Image as ImageIcon, Download, Upload, LogIn } from 'lucide-react';
+import { ShoppingBag, Printer, Search, Trash2, User, Phone, Tag, Shirt, ScanBarcode, Menu, Users, Truck, PackagePlus, Settings, X, QrCode, Bluetooth, BarChart3, Calendar, ArrowLeft, Edit3, Image as ImageIcon, Download, Upload, LogIn, ShieldAlert } from 'lucide-react';
 
 // --- FIREBASE IMPORTS ---
 import { auth, db } from '@/lib/firebase'; 
@@ -20,14 +20,15 @@ export default function RetailPos() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [showMobileCart, setShowMobileCart] = useState(false);
   
-  const [storeSettings, setStoreSettings] = useState({ 
+  const [storeSettings, setStoreSettings] = useState<any>({ 
     name: 'MY CLOTHING & SPORTS', 
     phone: '9876543210', 
     address: 'Main Market, Your City',
     upiId: 'yourname@upi',
     enableScanner: true,
     paperSize: '80mm',
-    printerMode: 'browser' 
+    printerMode: 'browser',
+    validUpto: null // SaaS Subscription Expiry Date
   });
 
   // --- DYNAMIC SIZES & COLORS ---
@@ -74,7 +75,7 @@ export default function RetailPos() {
       if (currentUser) {
         const shopId = currentUser.uid;
 
-        // Fetch Settings
+        // Fetch Settings (Includes Validity Date)
         const unsubSettings = onSnapshot(doc(db, 'settings', shopId), (docSnap) => {
           if (docSnap.exists()) setStoreSettings(docSnap.data() as any);
         });
@@ -97,7 +98,6 @@ export default function RetailPos() {
 
         return () => { unsubSettings(); unsubInv(); unsubOrders(); unsubCust(); unsubVendors(); };
       } else {
-        // Clear state on logout
         setInventory([]); setOrders([]); setCustomers([]); setVendors([]); setCart([]);
       }
     });
@@ -111,8 +111,30 @@ export default function RetailPos() {
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      if (authMode === 'login') await signInWithEmailAndPassword(auth, authEmail, authPassword);
-      else if (authMode === 'signup') await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      if (authMode === 'login') {
+        await signInWithEmailAndPassword(auth, authEmail, authPassword);
+      } 
+      else if (authMode === 'signup') {
+        const userCred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+        
+        // 🚀 NEW SHOP: 2 महीने का फ्री ट्रायल दो
+        const twoMonthsFromNow = new Date();
+        twoMonthsFromNow.setMonth(twoMonthsFromNow.getMonth() + 2);
+        
+        await setDoc(doc(db, 'settings', userCred.user.uid), {
+          shopId: userCred.user.uid,
+          name: 'My New Shop',
+          phone: '',
+          address: '',
+          upiId: '',
+          enableScanner: true,
+          paperSize: '80mm',
+          printerMode: 'browser',
+          validUpto: twoMonthsFromNow.toISOString() // TRIAL EXPIRY DATE
+        });
+
+        alert("🎉 बधाई हो! आपकी दुकान रजिस्टर हो गयी। आपको 2 महीने का FREE TRIAL मिला है।");
+      } 
       else if (authMode === 'forgot') {
         await sendPasswordResetEmail(auth, authEmail);
         alert("Password reset link sent to your email!");
@@ -449,6 +471,36 @@ Item         Qty      Total
             {authMode !== 'login' && <span onClick={() => setAuthMode('login')} className="cursor-pointer hover:text-blue-600 flex items-center gap-1"><ArrowLeft size={16}/> Back to Login</span>}
           </div>
         </div>
+      </div>
+    );
+  }
+
+  // 🛑 LOCK SCREEN LOGIC (Subscription Check) 🛑
+  const todayTime = new Date().getTime();
+  // अगर पुरानी दुकान है तो उसे 1 दिन का ग्रेस दे दो, नई को डेट मिलेगी
+  const validUptoTime = storeSettings.validUpto ? new Date(storeSettings.validUpto).getTime() : todayTime + (1000 * 60 * 60 * 24); 
+  const isExpired = todayTime > validUptoTime;
+
+  if (isExpired) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center bg-gray-900 px-4 text-white text-center">
+        <ShieldAlert size={80} className="text-red-500 mb-4 animate-pulse" />
+        <h1 className="text-4xl md:text-5xl font-black text-red-500 mb-2">SUBSCRIPTION EXPIRED</h1>
+        <p className="text-gray-300 font-bold mb-8 max-w-md">
+          आपके सॉफ्टवेयर का फ्री ट्रायल या रिचार्ज ख़त्म हो गया है। कृपया बिलिंग चालू रखने के लिए पेमेंट करें।
+        </p>
+        
+        {/* पेमेंट के लिए आपका QR */}
+        <div className="bg-white p-6 rounded-2xl mb-8 shadow-[0_0_30px_rgba(255,255,255,0.1)]">
+           <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=upi://pay?pa=your_upi_id_here@upi&pn=RetailSaaS&am=500&cu=INR" alt="Pay UPI" className="mx-auto border-4 border-gray-100 rounded-xl" />
+           <p className="text-gray-900 font-black text-xl mt-4">Scan & Pay ₹500</p>
+           <p className="text-gray-500 font-bold text-sm">Monthly Subscription</p>
+        </div>
+
+        <p className="text-sm font-bold text-gray-400 bg-gray-800 p-3 rounded-lg border border-gray-700">
+          पेमेंट करने के बाद Admin को WhatsApp करें: <span className="text-white">+91-9876543210</span> (Screenshot भेजें)
+        </p>
+        <button onClick={() => signOut(auth)} className="mt-8 bg-red-600 hover:bg-red-700 transition-colors px-10 py-3 rounded-full font-black text-lg">Logout</button>
       </div>
     );
   }
