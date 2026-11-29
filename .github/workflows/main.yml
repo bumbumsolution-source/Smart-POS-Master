@@ -1,0 +1,4 @@
+"server": {
+  "url": "https://smart-pos-master-ten.vercel.app/RetailPos",
+  "cleartext": true
+}
