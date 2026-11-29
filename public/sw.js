@@ -22,6 +22,7 @@ const ASSETS_TO_CACHE = [
   '/admin.mp3',
   '/delivery.mp3',
   '/kitchen.mp3'
+  '/RetailPos'
 ];
 
 // 1. Install Event (Safe Cache Loading)
