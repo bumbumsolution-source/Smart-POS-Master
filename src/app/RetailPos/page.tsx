@@ -28,7 +28,7 @@ export default function RetailPos() {
     enableScanner: true,
     paperSize: '80mm',
     printerMode: 'browser',
-    validUpto: null // SaaS Subscription Expiry Date
+    validUpto: null 
   });
 
   // --- DYNAMIC SIZES & COLORS ---
@@ -75,24 +75,19 @@ export default function RetailPos() {
       if (currentUser) {
         const shopId = currentUser.uid;
 
-        // Fetch Settings (Includes Validity Date)
         const unsubSettings = onSnapshot(doc(db, 'settings', shopId), (docSnap) => {
           if (docSnap.exists()) setStoreSettings(docSnap.data() as any);
         });
 
-        // Fetch Inventory
         const qInv = query(collection(db, 'inventory'), where('shopId', '==', shopId));
         const unsubInv = onSnapshot(qInv, (snapshot) => setInventory(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
 
-        // Fetch Orders
         const qOrders = query(collection(db, 'orders'), where('shopId', '==', shopId));
         const unsubOrders = onSnapshot(qOrders, (snapshot) => setOrders(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
 
-        // Fetch Customers
         const qCust = query(collection(db, 'customers'), where('shopId', '==', shopId));
         const unsubCust = onSnapshot(qCust, (snapshot) => setCustomers(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
 
-        // Fetch Vendors
         const qVendors = query(collection(db, 'vendors'), where('shopId', '==', shopId));
         const unsubVendors = onSnapshot(qVendors, (snapshot) => setVendors(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
 
@@ -116,8 +111,6 @@ export default function RetailPos() {
       } 
       else if (authMode === 'signup') {
         const userCred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
-        
-        // 🚀 NEW SHOP: 2 महीने का फ्री ट्रायल दो
         const twoMonthsFromNow = new Date();
         twoMonthsFromNow.setMonth(twoMonthsFromNow.getMonth() + 2);
         
@@ -130,7 +123,7 @@ export default function RetailPos() {
           enableScanner: true,
           paperSize: '80mm',
           printerMode: 'browser',
-          validUpto: twoMonthsFromNow.toISOString() // TRIAL EXPIRY DATE
+          validUpto: twoMonthsFromNow.toISOString() 
         });
 
         alert("🎉 बधाई हो! आपकी दुकान रजिस्टर हो गयी। आपको 2 महीने का FREE TRIAL मिला है।");
@@ -222,7 +215,6 @@ export default function RetailPos() {
 
   const removeFromCart = (id: string) => setCart(prev => prev.filter(item => item.id !== id));
 
-  // --- BILLING CALCULATIONS ---
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
   const dVal = Number(discountValue) || 0;
   const discountAmount = discountType === 'flat' ? Math.min(dVal, subtotal) : (subtotal * dVal) / 100;
@@ -238,14 +230,12 @@ export default function RetailPos() {
     try {
       const batch = writeBatch(db);
 
-      // 1. Update Stock
       cart.forEach(cItem => {
         const itemRef = doc(db, 'inventory', cItem.id);
         const product = inventory.find(i => i.id === cItem.id);
         if (product) batch.update(itemRef, { stock: product.stock - cItem.qty });
       });
 
-      // 2. Save Order
       const newOrderRef = doc(collection(db, 'orders'));
       batch.set(newOrderRef, {
         shopId: user.uid,
@@ -258,7 +248,6 @@ export default function RetailPos() {
         grandTotal
       });
 
-      // 3. Save/Update Customer
       if (customerPhone && customerPhone.length === 10) {
         const existingCust = customers.find(c => c.phone === customerPhone);
         if (existingCust) {
@@ -279,9 +268,8 @@ export default function RetailPos() {
         }
       }
 
-      await batch.commit(); // Execute all database operations together
+      await batch.commit(); 
 
-      // 4. PRINTING LOGIC
       if (storeSettings.printerMode === 'rawbt') {
         let textToPrint = `
 --------------------------------
@@ -312,7 +300,6 @@ Item         Qty      Total
         window.location.href = `intent:${encodedText}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
         
       } else {
-        // STANDARD BROWSER PRINT (PC / iOS)
         const qrSize = storeSettings.paperSize === '58mm' ? 80 : storeSettings.paperSize === 'A4' ? 150 : 120;
         const upiUri = `upi://pay?pa=${storeSettings.upiId}&pn=${encodeURIComponent(storeSettings.name)}&am=${grandTotal.toFixed(2)}&cu=INR`;
         const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=${qrSize}x${qrSize}&data=${encodeURIComponent(upiUri)}`;
@@ -356,6 +343,46 @@ Item         Qty      Total
     } catch (error) {
       alert("Checkout failed: " + error);
     }
+  };
+
+  // ==========================================
+  // 🚀 PRINT BARCODE LABEL FEATURE
+  // ==========================================
+  const printBarcodeLabel = (item: any) => {
+    if (!item.barcode) return alert('No barcode found for this item!');
+
+    const labelWindow = window.open('', '_blank', 'width=400,height=400');
+    if (!labelWindow) return;
+
+    // Using a reliable external API to generate barcode image
+    const barcodeUrl = `https://bwipjs-api.metafloor.com/?bcid=code128&text=${item.barcode}&scale=3&textxalign=center&includetext=true`;
+
+    const html = `
+      <html>
+        <head>
+          <style>
+            @page { margin: 0; size: 50mm 25mm; } /* Standard Barcode Label Size */
+            body { 
+              margin: 0; padding: 2mm; font-family: sans-serif; 
+              width: 46mm; height: 21mm; display: flex; flex-direction: column; 
+              align-items: center; justify-content: center; text-align: center; box-sizing: border-box;
+            }
+            .store-name { font-size: 8px; font-weight: bold; text-transform: uppercase; margin-bottom: 2px; }
+            .item-name { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; margin-bottom: 2px;}
+            .price { font-size: 11px; font-weight: 900; margin-bottom: 2px; }
+            img.barcode { max-width: 100%; height: 10mm; object-fit: contain; }
+          </style>
+        </head>
+        <body>
+          <div class="store-name">${storeSettings.name}</div>
+          <div class="item-name">${item.name} ${item.size ? '| '+item.size : ''}</div>
+          <div class="price">MRP: Rs. ${item.price}</div>
+          <img class="barcode" src="${barcodeUrl}" onload="window.print(); window.close();" />
+        </body>
+      </html>
+    `;
+    labelWindow.document.write(html);
+    labelWindow.document.close();
   };
 
   // --- REPORT FILTERING LOGIC ---
@@ -477,7 +504,6 @@ Item         Qty      Total
 
   // 🛑 LOCK SCREEN LOGIC (Subscription Check) 🛑
   const todayTime = new Date().getTime();
-  // अगर पुरानी दुकान है तो उसे 1 दिन का ग्रेस दे दो, नई को डेट मिलेगी
   const validUptoTime = storeSettings.validUpto ? new Date(storeSettings.validUpto).getTime() : todayTime + (1000 * 60 * 60 * 24); 
   const isExpired = todayTime > validUptoTime;
 
@@ -490,7 +516,6 @@ Item         Qty      Total
           आपके सॉफ्टवेयर का फ्री ट्रायल या रिचार्ज ख़त्म हो गया है। कृपया बिलिंग चालू रखने के लिए पेमेंट करें।
         </p>
         
-        {/* पेमेंट के लिए आपका QR */}
         <div className="bg-white p-6 rounded-2xl mb-8 shadow-[0_0_30px_rgba(255,255,255,0.1)]">
            <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=upi://pay?pa=your_upi_id_here@upi&pn=RetailSaaS&am=500&cu=INR" alt="Pay UPI" className="mx-auto border-4 border-gray-100 rounded-xl" />
            <p className="text-gray-900 font-black text-xl mt-4">Scan & Pay ₹500</p>
@@ -857,7 +882,12 @@ Item         Qty      Total
                       <td className="p-3 font-bold text-red-500 text-right">₹{item.purchasePrice || 0}</td>
                       <td className="p-3 font-bold text-green-600 text-right text-base">₹{item.price}</td>
                       <td className={`p-3 font-black text-center text-lg ${item.stock < 5 ? 'text-red-500' : 'text-gray-800'}`}>{item.stock}</td>
-                      <td className="p-3 text-center">
+                      
+                      {/* 🔥 NEW BARCODE PRINT BUTTON ADDED HERE 🔥 */}
+                      <td className="p-3 text-center flex items-center justify-center gap-2">
+                        <button onClick={() => printBarcodeLabel(item)} title="Print Barcode Label" className="p-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-800 hover:text-white transition-colors">
+                          <ScanBarcode size={16}/>
+                        </button>
                         <button onClick={() => {
                           setEditItemId(item.id);
                           setFormItem({
@@ -866,10 +896,11 @@ Item         Qty      Total
                             vendor: item.vendor || '', purchaseDate: item.purchaseDate || new Date().toISOString().split('T')[0], image: item.image || ''
                           });
                           window.scrollTo(0,0);
-                        }} className="p-2 bg-blue-50 text-blue-600 rounded hover:bg-blue-600 hover:text-white transition-colors mr-2">
+                        }} title="Edit Item" className="p-2 bg-blue-50 text-blue-600 rounded hover:bg-blue-600 hover:text-white transition-colors">
                           <Edit3 size={16}/>
                         </button>
                       </td>
+
                     </tr>
                   ))}
                 </tbody>
