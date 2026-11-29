@@ -1,4 +1,47 @@
-"server": {
-  "url": "https://smart-pos-master-ten.vercel.app/RetailPos",
-  "cleartext": true
-}
+name: Generate Retail POS APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch: # यह आपको GitHub पर एक "Run workflow" बटन देगा
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: ☕ Setup Java JDK
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: 📦 Install NPM Packages & Capacitor
+        run: |
+          npm install
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: 📱 Add Android Platform
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: 🔨 Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: 📤 Upload APK File
+        uses: actions/upload-artifact@v4
+        with:
+          name: Retail-POS-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
