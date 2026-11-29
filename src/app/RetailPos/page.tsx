@@ -355,6 +355,9 @@ Item         Qty      Total
   // ==========================================
   // 🚀 BULK BARCODE LABEL PRINT
   // ==========================================
+ // ==========================================
+  // 🚀 BULK BARCODE LABEL PRINT (Optimized for 80mm POS Printer)
+  // ==========================================
   const printBarcodeLabel = (item: any) => {
     if (!item.barcode) return alert('No barcode found for this item!');
     
@@ -366,6 +369,7 @@ Item         Qty      Total
     const labelWindow = window.open('', '_blank', 'width=400,height=400');
     if (!labelWindow) return;
 
+    // बारकोड की इमेज जनरेट करना
     const barcodeUrl = `https://bwipjs-api.metafloor.com/?bcid=code128&text=${item.barcode}&scale=3&textxalign=center&includetext=true`;
 
     let labelsHtml = '';
@@ -384,22 +388,31 @@ Item         Qty      Total
       <html>
         <head>
           <style>
-            @page { margin: 0; size: 50mm 25mm; }
-            body { margin: 0; padding: 0; font-family: sans-serif; }
+            /* 80mm Receipt Printer के लिए परफेक्ट सेटिंग */
+            @page { margin: 0; }
+            body { 
+              margin: 0 auto; 
+              padding: 0; 
+              font-family: sans-serif; 
+              width: 72mm; /* 80mm प्रिंटर की सेफ प्रिंटिंग जगह */
+              background: #fff;
+            }
             .label {
-              width: 50mm; height: 25mm; 
+              width: 100%; 
+              padding: 8mm 0; /* हर बारकोड के बीच में जगह */
               display: flex; flex-direction: column; 
               align-items: center; justify-content: center; 
-              text-align: center; box-sizing: border-box; padding: 2mm;
-              page-break-after: always;
+              text-align: center; box-sizing: border-box;
+              border-bottom: 2px dashed #000; /* कैंची से काटने का निशान */
+              page-break-inside: avoid;
             }
-            .store-name { font-size: 8px; font-weight: bold; text-transform: uppercase; margin-bottom: 2px; }
-            .item-name { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; margin-bottom: 2px;}
-            .price { font-size: 11px; font-weight: 900; margin-bottom: 2px; }
-            img.barcode { max-width: 100%; height: 10mm; object-fit: contain; }
+            .store-name { font-size: 14px; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+            .item-name { font-size: 13px; font-weight: bold; margin-bottom: 4px; }
+            .price { font-size: 18px; font-weight: 900; margin-bottom: 6px; }
+            img.barcode { width: 65mm; height: 18mm; object-fit: contain; }
           </style>
         </head>
-        <body onload="setTimeout(() => { window.print(); window.close(); }, 500);">
+        <body onload="setTimeout(() => { window.print(); window.close(); }, 1000);">
           ${labelsHtml}
         </body>
       </html>
@@ -407,7 +420,6 @@ Item         Qty      Total
     labelWindow.document.write(html);
     labelWindow.document.close();
   };
-
   // --- REPORT FILTERING LOGIC ---
   const getFilteredOrders = () => {
     const today = new Date(); today.setHours(0, 0, 0, 0);
