@@ -236,10 +236,15 @@ export default function RetailPos() {
         if (product) batch.update(itemRef, { stock: product.stock - cItem.qty });
       });
 
+      // 🚀 Generate Bill Number & Date
+      const billNumber = `INV-${Math.floor(100000 + Math.random() * 900000)}`;
+      const orderDate = new Date();
+
       const newOrderRef = doc(collection(db, 'orders'));
       batch.set(newOrderRef, {
         shopId: user.uid,
-        timestamp: new Date().toISOString(),
+        billNumber: billNumber, // नया बिल नंबर सेव कर रहे हैं
+        timestamp: orderDate.toISOString(),
         customerName: customerName || 'Walk-in Guest',
         customerPhone: customerPhone || 'N/A',
         items: [...cart],
@@ -247,7 +252,6 @@ export default function RetailPos() {
         discountAmount,
         grandTotal
       });
-
       if (customerPhone && customerPhone.length === 10) {
         const existingCust = customers.find(c => c.phone === customerPhone);
         if (existingCust) {
