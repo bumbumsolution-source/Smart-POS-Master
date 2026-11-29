@@ -237,8 +237,9 @@ export default function RetailPos() {
         if (product) batch.update(itemRef, { stock: product.stock - cItem.qty });
       });
 
-      // 🚀 Generate Bill Number & Date
-      const billNumber = `INV-${Math.floor(100000 + Math.random() * 900000)}`;
+     // 🚀 Generate Serial Bill Number & Date
+      const newBillSeq = (storeSettings.lastBillNumber || 0) + 1;
+      const billNumber = `INV-${String(newBillSeq).padStart(4, '0')}`; // इससे INV-0001, INV-0002 बनेगा
       const orderDate = new Date();
 
       const newOrderRef = doc(collection(db, 'orders'));
