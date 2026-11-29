@@ -345,27 +345,48 @@ Item         Qty      Total
     }
   };
 
-  // ==========================================
-  // 🚀 PRINT BARCODE LABEL FEATURE
+ // ==========================================
+  // 🚀 BULK BARCODE LABEL PRINT (New Feature)
   // ==========================================
   const printBarcodeLabel = (item: any) => {
     if (!item.barcode) return alert('No barcode found for this item!');
+    
+    // 1. दुकानदार से पूछें कितने स्टीकर चाहिए
+    const qtyStr = prompt(`"${item.name}" के कितने स्टीकर प्रिंट करने हैं?`, "1");
+    if (!qtyStr) return;
+    const qty = parseInt(qtyStr, 10);
+    if (isNaN(qty) || qty <= 0) return alert('गलत नंबर!');
 
     const labelWindow = window.open('', '_blank', 'width=400,height=400');
     if (!labelWindow) return;
 
-    // Using a reliable external API to generate barcode image
     const barcodeUrl = `https://bwipjs-api.metafloor.com/?bcid=code128&text=${item.barcode}&scale=3&textxalign=center&includetext=true`;
+
+    // 2. जितने स्टीकर मांगे हैं, उतनी बार प्रिंट करें
+    let labelsHtml = '';
+    for(let i=0; i<qty; i++) {
+       labelsHtml += `
+        <div class="label">
+          <div class="store-name">${storeSettings.name}</div>
+          <div class="item-name">${item.name} ${item.size ? '| '+item.size : ''}</div>
+          <div class="price">MRP: Rs. ${item.price}</div>
+          <img class="barcode" src="${barcodeUrl}" />
+        </div>
+       `;
+    }
 
     const html = `
       <html>
         <head>
           <style>
-            @page { margin: 0; size: 50mm 25mm; } /* Standard Barcode Label Size */
-            body { 
-              margin: 0; padding: 2mm; font-family: sans-serif; 
-              width: 46mm; height: 21mm; display: flex; flex-direction: column; 
-              align-items: center; justify-content: center; text-align: center; box-sizing: border-box;
+            @page { margin: 0; size: 50mm 25mm; }
+            body { margin: 0; padding: 0; font-family: sans-serif; }
+            .label {
+              width: 50mm; height: 25mm; 
+              display: flex; flex-direction: column; 
+              align-items: center; justify-content: center; 
+              text-align: center; box-sizing: border-box; padding: 2mm;
+              page-break-after: always; /* हर स्टीकर को अलग पेज पर काटेगा */
             }
             .store-name { font-size: 8px; font-weight: bold; text-transform: uppercase; margin-bottom: 2px; }
             .item-name { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; margin-bottom: 2px;}
@@ -373,11 +394,8 @@ Item         Qty      Total
             img.barcode { max-width: 100%; height: 10mm; object-fit: contain; }
           </style>
         </head>
-        <body>
-          <div class="store-name">${storeSettings.name}</div>
-          <div class="item-name">${item.name} ${item.size ? '| '+item.size : ''}</div>
-          <div class="price">MRP: Rs. ${item.price}</div>
-          <img class="barcode" src="${barcodeUrl}" onload="window.print(); window.close();" />
+        <body onload="setTimeout(() => { window.print(); window.close(); }, 500);">
+          ${labelsHtml}
         </body>
       </html>
     `;
