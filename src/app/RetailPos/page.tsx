@@ -274,20 +274,76 @@ export default function RetailPos() {
 
       await batch.commit(); 
 
-      if (storeSettings.printerMode === 'rawbt') {
+     if (storeSettings.printerMode === 'rawbt') {
         let textToPrint = `
 --------------------------------
     ${storeSettings.name.toUpperCase()}
 --------------------------------
 ${storeSettings.address}
 Mob: ${storeSettings.phone}
-Date: ${new Date().toLocaleString()}
-Cust: ${customerName || 'Guest'} (${customerPhone || 'N/A'})
+--------------------------------
+Bill No : ${billNumber}
+Date    : ${orderDate.toLocaleDateString()}
+Time    : ${orderDate.toLocaleTimeString()}
+Cust    : ${customerName || 'Guest'} (${customerPhone || 'N/A'})
 --------------------------------
 Item         Qty      Total
 --------------------------------\n`;
 
         cart.forEach(item => {
+          const itemName = `${item.name} ${item.size ? item.size : ''}`.substring(0, 15).padEnd(15, ' ');
+          const qty = String(item.qty).padEnd(5, ' ');
+          const tPrice = String(item.price * item.qty).padStart(8, ' ');
+          textToPrint += `${itemName} ${qty} ${tPrice}\n`;
+        });
+
+        textToPrint += `--------------------------------\nSubtotal:           Rs. ${subtotal}\n`;
+        if (discountAmount > 0) textToPrint += `Discount:          -Rs. ${discountAmount.toFixed(2)}\n`;
+        textToPrint += `GRAND TOTAL:        Rs. ${grandTotal.toFixed(2)}\n--------------------------------\n`;
+        if (storeSettings.upiId) textToPrint += `UPI ID: ${storeSettings.upiId}\n`;
+        textToPrint += `\nThank You For Shopping!\n\n\n\n`;
+
+        const encodedText = encodeURI(textToPrint);
+        window.location.href = `intent:${encodedText}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+        
+      } else {
+        const qrSize = storeSettings.paperSize === '58mm' ? 80 : storeSettings.paperSize === 'A4' ? 150 : 120;
+        const upiUri = `upi://pay?pa=${storeSettings.upiId}&pn=${encodeURIComponent(storeSettings.name)}&am=${grandTotal.toFixed(2)}&cu=INR`;
+        const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=${qrSize}x${qrSize}&data=${encodeURIComponent(upiUri)}`;
+
+        let printCSS = '';
+        if (storeSettings.paperSize === '58mm') printCSS = `@page { margin: 0; size: 58mm auto; } body { font-family: monospace; padding: 2mm; width: 48mm; margin: 0 auto; font-size: 10px; }`;
+        else if (storeSettings.paperSize === 'A4') printCSS = `@page { margin: 10mm; size: A4 portrait; } body { font-family: sans-serif; padding: 10mm; max-width: 150mm; margin: 0 auto; font-size: 14px; border: 1px solid #ccc; border-radius: 8px; }`;
+        else printCSS = `@page { margin: 0; size: 80mm auto; } body { font-family: monospace; padding: 5mm; width: 70mm; margin: 0 auto; font-size: 12px; }`;
+
+        const htmlContent = `
+          <html><head><style>${printCSS}
+            h2 { font-weight: bold; margin: 0; text-align: center; } p { margin: 2px 0; text-align: center; }
+            .left-text { text-align: left; margin: 10px 0; } table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+            th, td { text-align: left; border-bottom: 1px dashed black; padding: 4px 0; } th:last-child, td:last-child { text-align: right; }
+            .totals { font-weight: bold; margin-top:15px; } .totals div { display: flex; justify-content: space-between; margin-bottom: 3px; }
+            .grand-total { border-top: 2px solid black; border-bottom: 2px solid black; font-weight: bold; padding: 5px 0; margin-top:10px; }
+            .qr-section { text-align: center; margin-top: 15px; border-top: 1px dashed black; padding-top: 10px; }
+          </style></head>
+          <body>
+            <h2>${storeSettings.name}</h2><p>${storeSettings.address}</p><p>Mob: ${storeSettings.phone}</p>
+            <p style="border-bottom: 1px dashed black; padding-bottom: 5px;"></p>
+            <div class="left-text">
+              <b>Bill No:</b> ${billNumber}<br>
+              <b>Date:</b> ${orderDate.toLocaleDateString()} &nbsp; <b>Time:</b> ${orderDate.toLocaleTimeString()}<br>
+              <b>Customer:</b> ${customerName || 'Guest'}<br>
+              <b>Phone:</b> ${customerPhone || 'N/A'}
+            </div>
+            <table><tr><th>Item</th><th>Qty</th><th>Total</th></tr>
+            ${cart.map(item => `<tr><td>${item.name} <br><small>${item.size || ''} ${item.color || ''}</small></td><td>${item.qty}</td><td>Rs.${item.price * item.qty}</td></tr>`).join('')}
+            </table>
+            <div class="totals"><div><span>Subtotal:</span> <span>Rs. ${subtotal}</span></div>
+            ${discountAmount > 0 ? `<div><span>Discount:</span> <span>- Rs. ${discountAmount.toFixed(2)}</span></div>` : ''}
+            <div class="grand-total"><span>TOTAL:</span> <span>Rs. ${grandTotal.toFixed(2)}</span></div></div>
+            ${storeSettings.upiId ? `<div class="qr-section"><p>Scan to Pay: Rs. ${grandTotal.toFixed(2)}</p><img src="${qrImageUrl}" alt="UPI QR" style="width:120px;height:120px;margin:5px 0;" /><p style="font-size:10px;">${storeSettings.upiId}</p></div>` : ''}
+            <p style="margin-top: 20px; text-align:center;">Thank You for Shopping!</p>
+          </body></html>
+        `;
           const itemName = `${item.name} ${item.size ? item.size : ''}`.substring(0, 15).padEnd(15, ' ');
           const qty = String(item.qty).padEnd(5, ' ');
           const tPrice = String(item.price * item.qty).padStart(8, ' ');
