@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { ShoppingBag, Printer, Search, Trash2, User, Phone, Tag, Shirt, ScanBarcode, Menu, Users, Truck, PackagePlus, Settings, X, QrCode, Bluetooth, BarChart3, Calendar, ArrowLeft, Edit3, Image as ImageIcon, Download, Upload, LogIn, ShieldAlert } from 'lucide-react';
+import { ShoppingBag, Printer, Search, Trash2, User, Phone, Tag, Shirt, ScanBarcode, Menu, Users, Truck, PackagePlus, Settings, X, QrCode, Bluetooth, BarChart3, Calendar, ArrowLeft, Edit3, Image as ImageIcon, Download, Upload, LogIn, ShieldAlert, Copy } from 'lucide-react';
 
 // --- FIREBASE IMPORTS ---
 import { auth, db } from '@/lib/firebase'; 
