@@ -28,7 +28,8 @@ export default function RetailPos() {
     enableScanner: true,
     paperSize: '80mm',
     printerMode: 'browser',
-    validUpto: null 
+    validUpto: null,
+    lastBillNumber: 0
   });
 
   // --- DYNAMIC SIZES & COLORS ---
@@ -45,7 +46,6 @@ export default function RetailPos() {
   const [cart, setCart] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   
-  // CUSTOMER DROPDOWN STATES
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [showCustDropdown, setShowCustDropdown] = useState(false);
@@ -53,13 +53,11 @@ export default function RetailPos() {
   const [discountType, setDiscountType] = useState<'flat' | 'percent'>('flat');
   const [discountValue, setDiscountValue] = useState<number | ''>('');
 
-  // --- INVENTORY FORM STATES (NEW/EDIT) ---
   const [editItemId, setEditItemId] = useState<string | null>(null);
   const [formItem, setFormItem] = useState({
     name: '', barcode: '', size: '', color: '', purchasePrice: '', price: '', stock: '', vendor: '', purchaseDate: new Date().toISOString().split('T')[0], image: ''
   });
 
-  // --- REPORT STATES ---
   const [reportFilter, setReportFilter] = useState<'today' | 'yesterday' | 'month' | 'custom'>('today');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
@@ -124,7 +122,7 @@ export default function RetailPos() {
           paperSize: '80mm',
           printerMode: 'browser',
           validUpto: twoMonthsFromNow.toISOString(),
-          lastBillNumber: 0 // 🚀 सीरियल बिल नंबर के लिए
+          lastBillNumber: 0 
         });
 
         alert("🎉 बधाई हो! आपकी दुकान रजिस्टर हो गयी। आपको 2 महीने का FREE TRIAL मिला है।");
@@ -181,12 +179,8 @@ export default function RetailPos() {
 
   const processBarcode = (scannedCode: string) => {
     const product = inventory.find(item => item.barcode === scannedCode);
-    if (product) {
-      addToCart(product);
-      setSearchQuery(''); 
-    } else {
-      alert(`❌ Item not found for Barcode: ${scannedCode}`);
-    }
+    if (product) { addToCart(product); setSearchQuery(''); } 
+    else { alert(`❌ Item not found for Barcode: ${scannedCode}`); }
   };
 
   const handleSearchEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -194,12 +188,8 @@ export default function RetailPos() {
     if (e.key === 'Enter' && searchQuery.trim() !== '') {
       const query = searchQuery.trim().toLowerCase();
       const product = inventory.find(item => item.barcode === query || item.name.toLowerCase() === query);
-      if (product) {
-        addToCart(product);
-        setSearchQuery('');
-      } else {
-        alert('Item not found in inventory!');
-      }
+      if (product) { addToCart(product); setSearchQuery(''); } 
+      else { alert('Item not found in inventory!'); }
     }
   };
 
@@ -207,9 +197,7 @@ export default function RetailPos() {
     if (product.stock <= 0) return alert('Stock Khatam (Out of Stock)!');
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id);
-      if (existing) {
-        return prev.map(item => item.id === product.id ? { ...item, qty: item.qty + 1 } : item);
-      }
+      if (existing) { return prev.map(item => item.id === product.id ? { ...item, qty: item.qty + 1 } : item); }
       return [...prev, { ...product, qty: 1 }];
     });
   };
@@ -222,59 +210,6 @@ export default function RetailPos() {
   const grandTotal = Math.max(0, subtotal - discountAmount);
 
   // ==========================================
-  // 3. FIREBASE CHECKOUT & PRINT LOGIC (Batch)
-  // ==========================================
-  const handleCheckout = async () => {
-    if (cart.length === 0) return alert('Cart khali hai!');
-    if (!user) return;
-
-    try {
-      const batch = writeBatch(db);
-
-      cart.forEach(cItem => {
-        const itemRef = doc(db, 'inventory', cItem.id);
-        const product = inventory.find(i => i.id === cItem.id);
-        if (product) batch.update(itemRef, { stock: product.stock - cItem.qty });
-      });
-
-     // 🚀 Generate Serial Bill Number & Date
-      const newBillSeq = (storeSettings.lastBillNumber || 0) + 1;
-      const billNumber = `INV-${String(newBillSeq).padStart(4, '0')}`; // इससे INV-0001, INV-0002 बनेगा
-      const orderDate = new Date();
-
-      const newOrderRef = doc(collection(db, 'orders'));
-      batch.set(newOrderRef, {
-        shopId: user.uid,
-        billNumber: billNumber, // नया बिल नंबर सेव कर रहे हैं
-        timestamp: orderDate.toISOString(),
-        customerName: customerName || 'Walk-in Guest',
-        customerPhone: customerPhone || 'N/A',
-        items: [...cart],
-        subtotal,
-        discountAmount,
-        grandTotal
-      });
-      if (customerPhone && customerPhone.length === 10) {
-        const existingCust = customers.find(c => c.phone === customerPhone);
-        if (existingCust) {
-          batch.update(doc(db, 'customers', existingCust.id), { 
-            totalSpent: existingCust.totalSpent + grandTotal, 
-            lastVisit: new Date().toLocaleDateString(), 
-            name: customerName || existingCust.name 
-          });
-        } else {
-          const newCustRef = doc(collection(db, 'customers'));
-          batch.set(newCustRef, { 
-            shopId: user.uid, 
-            name: customerName || 'Guest', 
-            phone: customerPhone, 
-            totalSpent: grandTotal, 
-            lastVisit: new Date().toLocaleDateString() 
-          });
-        }
-      }
-
-      // ==========================================
   // 3. FIREBASE CHECKOUT & PRINT LOGIC (Batch)
   // ==========================================
   const handleCheckout = async () => {
@@ -328,7 +263,7 @@ export default function RetailPos() {
         }
       }
 
-      // 🚀 अपडेटेड सीरियल नंबर को Firebase सेटिंग्स में सेव करें
+      // 🚀 Update Serial Number in Settings
       batch.update(doc(db, 'settings', user.uid), { lastBillNumber: newBillSeq });
 
       await batch.commit(); 
@@ -416,13 +351,13 @@ Item         Qty      Total
       alert("Checkout failed: " + error);
     }
   };
- // ==========================================
-  // 🚀 BULK BARCODE LABEL PRINT (New Feature)
+
+  // ==========================================
+  // 🚀 BULK BARCODE LABEL PRINT
   // ==========================================
   const printBarcodeLabel = (item: any) => {
     if (!item.barcode) return alert('No barcode found for this item!');
     
-    // 1. दुकानदार से पूछें कितने स्टीकर चाहिए
     const qtyStr = prompt(`"${item.name}" के कितने स्टीकर प्रिंट करने हैं?`, "1");
     if (!qtyStr) return;
     const qty = parseInt(qtyStr, 10);
@@ -433,7 +368,6 @@ Item         Qty      Total
 
     const barcodeUrl = `https://bwipjs-api.metafloor.com/?bcid=code128&text=${item.barcode}&scale=3&textxalign=center&includetext=true`;
 
-    // 2. जितने स्टीकर मांगे हैं, उतनी बार प्रिंट करें
     let labelsHtml = '';
     for(let i=0; i<qty; i++) {
        labelsHtml += `
@@ -457,7 +391,7 @@ Item         Qty      Total
               display: flex; flex-direction: column; 
               align-items: center; justify-content: center; 
               text-align: center; box-sizing: border-box; padding: 2mm;
-              page-break-after: always; /* हर स्टीकर को अलग पेज पर काटेगा */
+              page-break-after: always;
             }
             .store-name { font-size: 8px; font-weight: bold; text-transform: uppercase; margin-bottom: 2px; }
             .item-name { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; margin-bottom: 2px;}
@@ -984,7 +918,7 @@ Item         Qty      Total
                         
                         {/* 🚀 DUPLICATE (COPY) ITEM */}
                         <button onClick={() => {
-                          setEditItemId(null); // Null मतलब हम नई एंट्री कर रहे हैं
+                          setEditItemId(null); 
                           setFormItem({
                             name: item.name, barcode: '', size: item.size || '', color: item.color || '',
                             purchasePrice: item.purchasePrice || '', price: item.price, stock: item.stock,
