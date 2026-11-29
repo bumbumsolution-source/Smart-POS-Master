@@ -274,9 +274,12 @@ export default function RetailPos() {
         }
       }
 
+      // 🚀 अपडेटेड सीरियल नंबर को Firebase सेटिंग्स में सेव करें
+      batch.update(doc(db, 'settings', user.uid), { lastBillNumber: newBillSeq });
+
       await batch.commit(); 
 
-     if (storeSettings.printerMode === 'rawbt') {
+      if (storeSettings.printerMode === 'rawbt') {
         let textToPrint = `
 --------------------------------
     ${storeSettings.name.toUpperCase()}
