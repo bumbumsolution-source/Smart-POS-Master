@@ -1,14 +1,20 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { ShoppingBag, Printer, Search, Trash2, User, Phone, Tag, Shirt, ScanBarcode, Menu, Users, Truck, PackagePlus, Settings, X, QrCode, Bluetooth, BarChart3, Calendar, ArrowLeft, Edit3, Image as ImageIcon } from 'lucide-react';
+import { ShoppingBag, Printer, Search, Trash2, User, Phone, Tag, Shirt, ScanBarcode, Menu, Users, Truck, PackagePlus, Settings, X, QrCode, Bluetooth, BarChart3, Calendar, ArrowLeft, Edit3, Image as ImageIcon, Download, Upload, LogIn } from 'lucide-react';
 
-// --- DEFAULT DUMMY INVENTORY ---
-const INITIAL_INVENTORY = [
-  { id: '101', barcode: '123456789012', name: 'Nike Running Shoes', category: 'Sports', size: 'UK 8', color: 'Black', purchasePrice: 1000, price: 1500, stock: 10, vendor: 'Nike India', purchaseDate: '2026-11-01', image: '' },
-  { id: '102', barcode: '890123456789', name: 'Adidas Trackpant', category: 'Clothing', size: 'L', color: 'Blue', purchasePrice: 500, price: 800, stock: 5, vendor: 'Delhi Traders', purchaseDate: '2026-11-15', image: '' },
-];
+// --- FIREBASE IMPORTS ---
+import { auth, db } from '@/lib/firebase'; 
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth';
+import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
 
 export default function RetailPos() {
+  // --- AUTHENTICATION STATES ---
+  const [user, setUser] = useState<any>(null);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+
   // --- SYSTEM STATES ---
   const [activeTab, setActiveTab] = useState('billing');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -21,19 +27,17 @@ export default function RetailPos() {
     upiId: 'yourname@upi',
     enableScanner: true,
     paperSize: '80mm',
-    printerMode: 'browser' // NAYA: 'browser' ya 'rawbt'
+    printerMode: 'browser' 
   });
 
   // --- DYNAMIC SIZES & COLORS ---
   const [sizes, setSizes] = useState(['S', 'M', 'L', 'XL', 'XXL', '28', '30', '32', '34', 'UK 7', 'UK 8', 'UK 9']);
   const [colors, setColors] = useState(['Black', 'White', 'Blue', 'Red', 'Grey', 'Green', 'Yellow', 'Pink', 'Mixed']);
 
-  // --- DATABASE STATES ---
-  const [inventory, setInventory] = useState<any[]>(INITIAL_INVENTORY);
-  const [customers, setCustomers] = useState<any[]>([
-    { name: 'Rahul Bhai', phone: '9876543210', totalSpent: 1500, lastVisit: '2026-11-20' }
-  ]);
-  const [vendors, setVendors] = useState<any[]>([{ id: 'v1', name: 'Delhi Traders', phone: '9988776655', supplied: 'Clothes' }]);
+  // --- DATABASE STATES (REAL-TIME CLOUD) ---
+  const [inventory, setInventory] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [vendors, setVendors] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]); 
   
   // --- BILLING STATES ---
@@ -59,13 +63,78 @@ export default function RetailPos() {
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
 
+  // ==========================================
+  // 1. FIREBASE AUTH & REAL-TIME DATA FETCHING
+  // ==========================================
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setIsAuthLoading(false);
+      
+      if (currentUser) {
+        const shopId = currentUser.uid;
+
+        // Fetch Settings
+        const unsubSettings = onSnapshot(doc(db, 'settings', shopId), (docSnap) => {
+          if (docSnap.exists()) setStoreSettings(docSnap.data() as any);
+        });
+
+        // Fetch Inventory
+        const qInv = query(collection(db, 'inventory'), where('shopId', '==', shopId));
+        const unsubInv = onSnapshot(qInv, (snapshot) => setInventory(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
+
+        // Fetch Orders
+        const qOrders = query(collection(db, 'orders'), where('shopId', '==', shopId));
+        const unsubOrders = onSnapshot(qOrders, (snapshot) => setOrders(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
+
+        // Fetch Customers
+        const qCust = query(collection(db, 'customers'), where('shopId', '==', shopId));
+        const unsubCust = onSnapshot(qCust, (snapshot) => setCustomers(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
+
+        // Fetch Vendors
+        const qVendors = query(collection(db, 'vendors'), where('shopId', '==', shopId));
+        const unsubVendors = onSnapshot(qVendors, (snapshot) => setVendors(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))));
+
+        return () => { unsubSettings(); unsubInv(); unsubOrders(); unsubCust(); unsubVendors(); };
+      } else {
+        // Clear state on logout
+        setInventory([]); setOrders([]); setCustomers([]); setVendors([]); setCart([]);
+      }
+    });
+
+    return () => unsubscribeAuth();
+  }, []);
+
+  // ==========================================
+  // 2. AUTHENTICATION (LOGIN/SIGNUP/FORGOT)
+  // ==========================================
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (authMode === 'login') await signInWithEmailAndPassword(auth, authEmail, authPassword);
+      else if (authMode === 'signup') await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      else if (authMode === 'forgot') {
+        await sendPasswordResetEmail(auth, authEmail);
+        alert("Password reset link sent to your email!");
+        setAuthMode('login');
+      }
+    } catch (error: any) { alert("Error: " + error.message); }
+  };
+
+  const handleGoogleLogin = async () => {
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+    } catch (error: any) { alert("Google Sign-In Error: " + error.message); }
+  };
+
   // --- REAL BLUETOOTH BARCODE SCANNER LOGIC ---
   const barcodeBuffer = useRef('');
   const lastKeyTime = useRef(Date.now());
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (activeTab !== 'billing' || !storeSettings.enableScanner) return; 
+      if (!user || activeTab !== 'billing' || !storeSettings.enableScanner) return; 
       
       if (document.activeElement?.tagName === 'INPUT') {
         const inputType = (document.activeElement as HTMLInputElement).type;
@@ -92,7 +161,7 @@ export default function RetailPos() {
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeTab, inventory, storeSettings.enableScanner]);
+  }, [activeTab, inventory, storeSettings.enableScanner, user]);
 
   const processBarcode = (scannedCode: string) => {
     const product = inventory.find(item => item.barcode === scannedCode);
@@ -137,128 +206,133 @@ export default function RetailPos() {
   const discountAmount = discountType === 'flat' ? Math.min(dVal, subtotal) : (subtotal * dVal) / 100;
   const grandTotal = Math.max(0, subtotal - discountAmount);
 
-  // --- CHECKOUT & PRINT LOGIC ---
-  const handleCheckout = () => {
+  // ==========================================
+  // 3. FIREBASE CHECKOUT & PRINT LOGIC (Batch)
+  // ==========================================
+  const handleCheckout = async () => {
     if (cart.length === 0) return alert('Cart khali hai!');
+    if (!user) return;
 
-    // 1. Update Stock
-    let newInventory = [...inventory];
-    cart.forEach(cItem => {
-      const idx = newInventory.findIndex(i => i.id === cItem.id);
-      if (idx > -1) { newInventory[idx].stock -= cItem.qty; }
-    });
-    setInventory(newInventory);
+    try {
+      const batch = writeBatch(db);
 
-    // 2. Save Order
-    const newOrder = {
-      id: Date.now().toString(),
-      timestamp: new Date().toISOString(),
-      customerName: customerName || 'Walk-in Guest',
-      customerPhone: customerPhone || 'N/A',
-      items: [...cart],
-      subtotal,
-      discountAmount,
-      grandTotal
-    };
-    setOrders(prev => [newOrder, ...prev]);
-
-    // 3. Customer History update (Auto Save New Customer)
-    if (customerPhone && customerPhone.length === 10) {
-      setCustomers(prev => {
-        const existing = prev.find(c => c.phone === customerPhone);
-        if (existing) {
-          return prev.map(c => c.phone === customerPhone ? { ...c, totalSpent: c.totalSpent + grandTotal, lastVisit: new Date().toLocaleDateString(), name: customerName || c.name } : c);
-        }
-        return [...prev, { name: customerName || 'Guest', phone: customerPhone, totalSpent: grandTotal, lastVisit: new Date().toLocaleDateString() }];
+      // 1. Update Stock
+      cart.forEach(cItem => {
+        const itemRef = doc(db, 'inventory', cItem.id);
+        const product = inventory.find(i => i.id === cItem.id);
+        if (product) batch.update(itemRef, { stock: product.stock - cItem.qty });
       });
-    }
 
-    // 4. PRINTING LOGIC (Browser Print OR Direct RawBT Android Print)
-    if (storeSettings.printerMode === 'rawbt') {
-      // 📱 ANDROID RAWBT DIRECT PRINT TEXT
-      let textToPrint = `
+      // 2. Save Order
+      const newOrderRef = doc(collection(db, 'orders'));
+      batch.set(newOrderRef, {
+        shopId: user.uid,
+        timestamp: new Date().toISOString(),
+        customerName: customerName || 'Walk-in Guest',
+        customerPhone: customerPhone || 'N/A',
+        items: [...cart],
+        subtotal,
+        discountAmount,
+        grandTotal
+      });
+
+      // 3. Save/Update Customer
+      if (customerPhone && customerPhone.length === 10) {
+        const existingCust = customers.find(c => c.phone === customerPhone);
+        if (existingCust) {
+          batch.update(doc(db, 'customers', existingCust.id), { 
+            totalSpent: existingCust.totalSpent + grandTotal, 
+            lastVisit: new Date().toLocaleDateString(), 
+            name: customerName || existingCust.name 
+          });
+        } else {
+          const newCustRef = doc(collection(db, 'customers'));
+          batch.set(newCustRef, { 
+            shopId: user.uid, 
+            name: customerName || 'Guest', 
+            phone: customerPhone, 
+            totalSpent: grandTotal, 
+            lastVisit: new Date().toLocaleDateString() 
+          });
+        }
+      }
+
+      await batch.commit(); // Execute all database operations together
+
+      // 4. PRINTING LOGIC
+      if (storeSettings.printerMode === 'rawbt') {
+        let textToPrint = `
 --------------------------------
     ${storeSettings.name.toUpperCase()}
 --------------------------------
 ${storeSettings.address}
 Mob: ${storeSettings.phone}
-
 Date: ${new Date().toLocaleString()}
 Cust: ${customerName || 'Guest'} (${customerPhone || 'N/A'})
 --------------------------------
 Item         Qty      Total
 --------------------------------\n`;
 
-      cart.forEach(item => {
-        const itemName = `${item.name} ${item.size ? item.size : ''}`.substring(0, 15).padEnd(15, ' ');
-        const qty = String(item.qty).padEnd(5, ' ');
-        const tPrice = String(item.price * item.qty).padStart(8, ' ');
-        textToPrint += `${itemName} ${qty} ${tPrice}\n`;
-      });
+        cart.forEach(item => {
+          const itemName = `${item.name} ${item.size ? item.size : ''}`.substring(0, 15).padEnd(15, ' ');
+          const qty = String(item.qty).padEnd(5, ' ');
+          const tPrice = String(item.price * item.qty).padStart(8, ' ');
+          textToPrint += `${itemName} ${qty} ${tPrice}\n`;
+        });
 
-      textToPrint += `--------------------------------\n`;
-      textToPrint += `Subtotal:           Rs. ${subtotal}\n`;
-      if (discountAmount > 0) textToPrint += `Discount:          -Rs. ${discountAmount.toFixed(2)}\n`;
-      textToPrint += `GRAND TOTAL:        Rs. ${grandTotal.toFixed(2)}\n`;
-      textToPrint += `--------------------------------\n`;
-      if (storeSettings.upiId) {
-        textToPrint += `UPI ID: ${storeSettings.upiId}\n`;
+        textToPrint += `--------------------------------\nSubtotal:           Rs. ${subtotal}\n`;
+        if (discountAmount > 0) textToPrint += `Discount:          -Rs. ${discountAmount.toFixed(2)}\n`;
+        textToPrint += `GRAND TOTAL:        Rs. ${grandTotal.toFixed(2)}\n--------------------------------\n`;
+        if (storeSettings.upiId) textToPrint += `UPI ID: ${storeSettings.upiId}\n`;
+        textToPrint += `\nThank You For Shopping!\n\n\n\n`;
+
+        const encodedText = encodeURI(textToPrint);
+        window.location.href = `intent:${encodedText}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+        
+      } else {
+        // STANDARD BROWSER PRINT (PC / iOS)
+        const qrSize = storeSettings.paperSize === '58mm' ? 80 : storeSettings.paperSize === 'A4' ? 150 : 120;
+        const upiUri = `upi://pay?pa=${storeSettings.upiId}&pn=${encodeURIComponent(storeSettings.name)}&am=${grandTotal.toFixed(2)}&cu=INR`;
+        const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=${qrSize}x${qrSize}&data=${encodeURIComponent(upiUri)}`;
+
+        let printCSS = '';
+        if (storeSettings.paperSize === '58mm') printCSS = `@page { margin: 0; size: 58mm auto; } body { font-family: monospace; padding: 2mm; width: 48mm; margin: 0 auto; font-size: 10px; }`;
+        else if (storeSettings.paperSize === 'A4') printCSS = `@page { margin: 10mm; size: A4 portrait; } body { font-family: sans-serif; padding: 10mm; max-width: 150mm; margin: 0 auto; font-size: 14px; border: 1px solid #ccc; border-radius: 8px; }`;
+        else printCSS = `@page { margin: 0; size: 80mm auto; } body { font-family: monospace; padding: 5mm; width: 70mm; margin: 0 auto; font-size: 12px; }`;
+
+        const htmlContent = `
+          <html><head><style>${printCSS}
+            h2 { font-weight: bold; margin: 0; text-align: center; } p { margin: 2px 0; text-align: center; }
+            .left-text { text-align: left; margin: 10px 0; } table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+            th, td { text-align: left; border-bottom: 1px dashed black; padding: 4px 0; } th:last-child, td:last-child { text-align: right; }
+            .totals { font-weight: bold; margin-top:15px; } .totals div { display: flex; justify-content: space-between; margin-bottom: 3px; }
+            .grand-total { border-top: 2px solid black; border-bottom: 2px solid black; font-weight: bold; padding: 5px 0; margin-top:10px; }
+            .qr-section { text-align: center; margin-top: 15px; border-top: 1px dashed black; padding-top: 10px; }
+          </style></head>
+          <body>
+            <h2>${storeSettings.name}</h2><p>${storeSettings.address}</p><p>Mob: ${storeSettings.phone}</p><p>---------------------------------</p>
+            <div class="left-text">Customer: ${customerName || 'Guest'}<br>Phone: ${customerPhone || 'N/A'}<br>Date: ${new Date().toLocaleString()}</div>
+            <table><tr><th>Item</th><th>Qty</th><th>Total</th></tr>
+            ${cart.map(item => `<tr><td>${item.name} <br><small>${item.size || ''} ${item.color || ''}</small></td><td>${item.qty}</td><td>Rs.${item.price * item.qty}</td></tr>`).join('')}
+            </table>
+            <div class="totals"><div><span>Subtotal:</span> <span>Rs. ${subtotal}</span></div>
+            ${discountAmount > 0 ? `<div><span>Discount:</span> <span>- Rs. ${discountAmount.toFixed(2)}</span></div>` : ''}
+            <div class="grand-total"><span>TOTAL:</span> <span>Rs. ${grandTotal.toFixed(2)}</span></div></div>
+            ${storeSettings.upiId ? `<div class="qr-section"><p>Scan to Pay: Rs. ${grandTotal.toFixed(2)}</p><img src="${qrImageUrl}" alt="UPI QR" style="width:120px;height:120px;margin:5px 0;" /><p style="font-size:10px;">${storeSettings.upiId}</p></div>` : ''}
+            <p style="margin-top: 20px; text-align:center;">Thank You for Shopping!</p>
+          </body></html>
+        `;
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(htmlContent); printWindow.document.close();
+          setTimeout(() => { printWindow.focus(); printWindow.print(); printWindow.close(); }, 1000); 
+        }
       }
-      textToPrint += `\nThank You For Shopping!\n\n\n\n`;
-
-      // Intent for RawBT Android App
-      const encodedText = encodeURI(textToPrint);
-      window.location.href = `intent:${encodedText}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
-      
       setCart([]); setCustomerName(''); setCustomerPhone(''); setDiscountValue(''); setShowMobileCart(false);
 
-    } else {
-      // 💻 STANDARD BROWSER PRINT (PC / iOS)
-      const qrSize = storeSettings.paperSize === '58mm' ? 80 : storeSettings.paperSize === 'A4' ? 150 : 120;
-      const upiUri = `upi://pay?pa=${storeSettings.upiId}&pn=${encodeURIComponent(storeSettings.name)}&am=${grandTotal.toFixed(2)}&cu=INR`;
-      const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=${qrSize}x${qrSize}&data=${encodeURIComponent(upiUri)}`;
-
-      let printCSS = '';
-      if (storeSettings.paperSize === '58mm') {
-        printCSS = `@page { margin: 0; size: 58mm auto; } body { font-family: monospace; padding: 2mm; width: 48mm; margin: 0 auto; font-size: 10px; }`;
-      } else if (storeSettings.paperSize === 'A4') {
-        printCSS = `@page { margin: 10mm; size: A4 portrait; } body { font-family: sans-serif; padding: 10mm; max-width: 150mm; margin: 0 auto; font-size: 14px; border: 1px solid #ccc; border-radius: 8px; }`;
-      } else {
-        printCSS = `@page { margin: 0; size: 80mm auto; } body { font-family: monospace; padding: 5mm; width: 70mm; margin: 0 auto; font-size: 12px; }`;
-      }
-
-      const htmlContent = `
-        <html><head><style>${printCSS}
-          h2 { font-weight: bold; margin: 0; text-align: center; } p { margin: 2px 0; text-align: center; }
-          .left-text { text-align: left; margin: 10px 0; } table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-          th, td { text-align: left; border-bottom: 1px dashed black; padding: 4px 0; } th:last-child, td:last-child { text-align: right; }
-          .totals { font-weight: bold; margin-top:15px; } .totals div { display: flex; justify-content: space-between; margin-bottom: 3px; }
-          .grand-total { border-top: 2px solid black; border-bottom: 2px solid black; font-weight: bold; padding: 5px 0; margin-top:10px; }
-          .qr-section { text-align: center; margin-top: 15px; border-top: 1px dashed black; padding-top: 10px; }
-        </style></head>
-        <body>
-          <h2>${storeSettings.name}</h2><p>${storeSettings.address}</p><p>Mob: ${storeSettings.phone}</p><p>---------------------------------</p>
-          <div class="left-text">Customer: ${customerName || 'Guest'}<br>Phone: ${customerPhone || 'N/A'}<br>Date: ${new Date().toLocaleString()}</div>
-          <table><tr><th>Item</th><th>Qty</th><th>Total</th></tr>
-          ${cart.map(item => `<tr><td>${item.name} <br><small>${item.size || ''} ${item.color || ''}</small></td><td>${item.qty}</td><td>Rs.${item.price * item.qty}</td></tr>`).join('')}
-          </table>
-          <div class="totals"><div><span>Subtotal:</span> <span>Rs. ${subtotal}</span></div>
-          ${discountAmount > 0 ? `<div><span>Discount:</span> <span>- Rs. ${discountAmount.toFixed(2)}</span></div>` : ''}
-          <div class="grand-total"><span>TOTAL:</span> <span>Rs. ${grandTotal.toFixed(2)}</span></div></div>
-          ${storeSettings.upiId ? `<div class="qr-section"><p>Scan to Pay: Rs. ${grandTotal.toFixed(2)}</p><img src="${qrImageUrl}" alt="UPI QR" style="width:120px;height:120px;margin:5px 0;" /><p style="font-size:10px;">${storeSettings.upiId}</p></div>` : ''}
-          <p style="margin-top: 20px; text-align:center;">Thank You for Shopping!</p>
-        </body></html>
-      `;
-
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(htmlContent);
-        printWindow.document.close();
-        setTimeout(() => {
-          printWindow.focus(); printWindow.print(); printWindow.close();
-          setCart([]); setCustomerName(''); setCustomerPhone(''); setDiscountValue(''); setShowMobileCart(false); 
-        }, 1000); 
-      }
+    } catch (error) {
+      alert("Checkout failed: " + error);
     }
   };
 
@@ -285,6 +359,101 @@ Item         Qty      Total
   const totalReportSales = filteredOrders.reduce((sum, o) => sum + o.grandTotal, 0);
   const totalReportItems = filteredOrders.reduce((sum, o) => sum + o.items.reduce((iSum:number, i:any) => iSum + i.qty, 0), 0);
 
+  // ==========================================
+  // 4. IMPORT / EXPORT (CSV)
+  // ==========================================
+  const exportToCSV = () => {
+    const headers = ['barcode', 'name', 'category', 'size', 'color', 'purchasePrice', 'price', 'stock', 'vendor'];
+    const csvContent = "data:text/csv;charset=utf-8," + headers.join(",") + "\n" + inventory.map(e => headers.map(key => `"${e[key] || ''}"`).join(",")).join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `inventory_${new Date().toLocaleDateString()}.csv`);
+    document.body.appendChild(link); link.click(); document.body.removeChild(link);
+  };
+
+  const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const text = event.target?.result as string;
+      const rows = text.split('\n').filter(row => row.trim() !== '');
+      const headers = rows[0].split(',').map(h => h.trim());
+      const batch = writeBatch(db);
+      let count = 0;
+
+      for (let i = 1; i < rows.length; i++) {
+        const values = rows[i].split(',').map(v => v.replace(/(^"|"$)/g, '').trim());
+        const item: any = { shopId: user.uid, purchaseDate: new Date().toISOString().split('T')[0] };
+        headers.forEach((header, index) => { item[header] = values[index]; });
+        
+        item.price = Number(item.price) || 0;
+        item.purchasePrice = Number(item.purchasePrice) || 0;
+        item.stock = Number(item.stock) || 0;
+        item.barcode = item.barcode || Math.floor(Math.random()*1000000000).toString();
+
+        if (item.name) {
+          const newDocRef = doc(collection(db, 'inventory'));
+          batch.set(newDocRef, item);
+          count++;
+        }
+      }
+      try {
+        await batch.commit();
+        alert(`✅ ${count} Items Imported Successfully!`);
+      } catch (err) { alert('Import Failed.'); }
+    };
+    reader.readAsText(file);
+  };
+
+  // 🔴 AUTH UI
+  if (isAuthLoading) return <div className="h-screen flex items-center justify-center font-bold text-xl bg-gray-900 text-white">Loading POS System...</div>;
+
+  if (!user) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-gray-900 px-4">
+        <div className="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md flex flex-col gap-4">
+          <div className="text-center mb-2">
+            <h1 className="text-3xl font-black text-blue-600">RETAIL POS</h1>
+            <p className="text-gray-500 font-bold">
+              {authMode === 'login' ? 'Login to your shop' : authMode === 'signup' ? 'Register New Shop' : 'Reset Password'}
+            </p>
+          </div>
+          
+          <form onSubmit={handleEmailAuth} className="flex flex-col gap-4">
+            <input type="email" placeholder="Email Address" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} className="border p-3 rounded-lg outline-none focus:border-blue-500 bg-gray-50" required />
+            {authMode !== 'forgot' && <input type="password" placeholder="Password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} className="border p-3 rounded-lg outline-none focus:border-blue-500 bg-gray-50" required />}
+            
+            <button type="submit" className="bg-blue-600 text-white font-black text-lg py-3 rounded-lg hover:bg-blue-700 transition-all shadow-md">
+              {authMode === 'login' ? 'Login Securely' : authMode === 'signup' ? 'Create My Shop' : 'Send Reset Link'}
+            </button>
+          </form>
+
+          {authMode !== 'forgot' && (
+            <>
+              <div className="flex items-center gap-2 my-2"><div className="h-px bg-gray-300 flex-1"></div><span className="text-xs font-bold text-gray-400">OR</span><div className="h-px bg-gray-300 flex-1"></div></div>
+              <button onClick={handleGoogleLogin} className="border border-gray-300 text-gray-700 font-bold py-3 rounded-lg flex justify-center items-center gap-2 hover:bg-gray-50 transition-colors">
+                <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="w-5 h-5"/> Sign in with Google
+              </button>
+            </>
+          )}
+
+          <div className="mt-4 flex flex-col items-center gap-2 text-sm font-bold text-gray-500">
+            {authMode === 'login' && (
+              <>
+                <span onClick={() => setAuthMode('forgot')} className="cursor-pointer hover:text-blue-600">Forgot Password?</span>
+                <span onClick={() => setAuthMode('signup')} className="cursor-pointer hover:text-blue-600 text-blue-500">New Shop? Register Here</span>
+              </>
+            )}
+            {authMode !== 'login' && <span onClick={() => setAuthMode('login')} className="cursor-pointer hover:text-blue-600 flex items-center gap-1"><ArrowLeft size={16}/> Back to Login</span>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 🟢 MAIN POS UI
   return (
     <div className="flex flex-col md:flex-row h-screen bg-gray-100 font-sans text-gray-900 overflow-hidden pb-16 md:pb-0">
       
@@ -301,15 +470,21 @@ Item         Qty      Total
           <SidebarBtn icon={<Users/>} label="Customers" isActive={activeTab==='customers'} onClick={()=>setActiveTab('customers')} open={isSidebarOpen} />
           <SidebarBtn icon={<Truck/>} label="Vendors" isActive={activeTab==='vendors'} onClick={()=>setActiveTab('vendors')} open={isSidebarOpen} />
         </div>
-        <div className="p-4 border-t border-gray-800"><SidebarBtn icon={<Settings/>} label="Settings" isActive={activeTab==='settings'} onClick={()=>setActiveTab('settings')} open={isSidebarOpen} /></div>
+        <div className="p-4 border-t border-gray-800 space-y-3">
+          <SidebarBtn icon={<Settings/>} label="Settings" isActive={activeTab==='settings'} onClick={()=>setActiveTab('settings')} open={isSidebarOpen} />
+          {isSidebarOpen && <div className="text-[10px] text-gray-400 font-mono truncate px-4">{user.email}</div>}
+          <button onClick={() => signOut(auth)} className="w-full flex items-center gap-3 px-4 py-2 text-red-400 hover:bg-gray-800 rounded font-bold transition-colors">
+            <LogIn size={20} className="rotate-180"/> {isSidebarOpen && "Logout"}
+          </button>
+        </div>
       </div>
 
       {/* --- MOBILE TOP HEADER --- */}
       <div className="md:hidden flex justify-between items-center bg-gray-900 text-white p-3 shadow-md z-20">
         <span className="font-black text-lg tracking-widest text-blue-400 uppercase">{activeTab}</span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {storeSettings.enableScanner && <Bluetooth size={18} className="text-green-400" />}
-          <span className="text-xs font-bold">{storeSettings.name}</span>
+          <button onClick={() => signOut(auth)} className="bg-red-600 px-2 py-1 rounded text-[10px] font-bold">Logout</button>
         </div>
       </div>
 
@@ -323,14 +498,7 @@ Item         Qty      Total
               <h1 className="hidden md:flex text-xl font-black text-gray-800 mb-4 items-center gap-2"><Shirt className="text-blue-600"/> Checkout Counter</h1>
               <div className="relative mb-4 md:mb-6 shrink-0">
                 <Search className="absolute left-3 top-3.5 text-gray-400" size={18} />
-                <input 
-                  type="text" 
-                  placeholder="Scan Barcode or Search Item..." 
-                  value={searchQuery} 
-                  onChange={e => setSearchQuery(e.target.value)} 
-                  onKeyDown={handleSearchEnter}
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-300 shadow-sm outline-none focus:border-blue-500 font-bold" 
-                />
+                <input type="text" placeholder="Scan Barcode or Search Item..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={handleSearchEnter} className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-300 shadow-sm outline-none focus:border-blue-500 font-bold" />
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 md:gap-4 overflow-y-auto pr-1 pb-4">
                 {inventory.filter(item => item.name.toLowerCase().includes(searchQuery.toLowerCase()) || item.barcode.includes(searchQuery)).map(item => (
@@ -368,18 +536,14 @@ Item         Qty      Total
                 <div className="flex flex-col gap-2">
                   <div className="relative w-full">
                     <Phone className="absolute left-3 top-2.5 text-gray-400" size={14} />
-                    <input 
-                      type="tel" maxLength={10} placeholder="Search or Enter Mobile No..." 
-                      value={customerPhone} 
+                    <input type="tel" maxLength={10} placeholder="Search or Enter Mobile No..." value={customerPhone} 
                       onChange={e => {
                         const val = e.target.value.replace(/\D/g, '');
                         setCustomerPhone(val);
                         if (val.length > 2) {
                           const found = customers.filter(c => c.phone.includes(val));
-                          if (found.length > 0) setShowCustDropdown(true);
-                          else setShowCustDropdown(false);
+                          if (found.length > 0) setShowCustDropdown(true); else setShowCustDropdown(false);
                         } else { setShowCustDropdown(false); }
-                        // Reset name if number changes manually
                         if(val.length < 10) setCustomerName(''); 
                       }} 
                       className="w-full pl-9 pr-3 py-2 rounded-lg border outline-none focus:border-blue-500 text-xs md:text-sm font-bold bg-gray-50" 
@@ -387,13 +551,8 @@ Item         Qty      Total
                     {showCustDropdown && (
                       <div className="absolute z-40 w-full bg-white border shadow-xl rounded-lg mt-1 max-h-40 overflow-y-auto">
                         {customers.filter(c => c.phone.includes(customerPhone)).map(c => (
-                          <div 
-                            key={c.phone} 
-                            onClick={() => { setCustomerPhone(c.phone); setCustomerName(c.name); setShowCustDropdown(false); }} 
-                            className="p-3 border-b hover:bg-blue-50 cursor-pointer flex flex-col"
-                          >
-                            <span className="font-bold text-sm">{c.name}</span>
-                            <span className="text-xs text-gray-500 font-mono">{c.phone}</span>
+                          <div key={c.phone} onClick={() => { setCustomerPhone(c.phone); setCustomerName(c.name); setShowCustDropdown(false); }} className="p-3 border-b hover:bg-blue-50 cursor-pointer flex flex-col">
+                            <span className="font-bold text-sm">{c.name}</span><span className="text-xs text-gray-500 font-mono">{c.phone}</span>
                           </div>
                         ))}
                       </div>
@@ -408,18 +567,13 @@ Item         Qty      Total
 
               <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-2 md:space-y-3 bg-gray-50">
                 {cart.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full opacity-50">
-                    <ShoppingBag size={40} className="mb-2" />
-                    <p className="text-center font-bold">Cart is empty.</p>
-                  </div>
+                  <div className="flex flex-col items-center justify-center h-full opacity-50"><ShoppingBag size={40} className="mb-2" /><p className="text-center font-bold">Cart is empty.</p></div>
                 ) : (
                   cart.map(item => (
                     <div key={item.id} className="flex justify-between items-center border bg-white p-2.5 md:p-3 rounded-xl shadow-sm">
                       <div className="flex-1 pr-2">
                         <p className="font-bold text-xs md:text-sm text-gray-800 line-clamp-1">{item.name}</p>
-                        <p className="text-[10px] md:text-xs text-gray-500 font-mono mt-0.5">
-                          {item.size && `${item.size}`} {item.color && `| ${item.color}`} | ₹{item.price} <span className="text-orange-500 font-bold">x {item.qty}</span>
-                        </p>
+                        <p className="text-[10px] md:text-xs text-gray-500 font-mono mt-0.5">{item.size && `${item.size}`} {item.color && `| ${item.color}`} | ₹{item.price} <span className="text-orange-500 font-bold">x {item.qty}</span></p>
                       </div>
                       <div className="flex items-center gap-2 md:gap-3 shrink-0">
                         <span className="font-black text-green-600 text-sm md:text-base">₹{item.price * item.qty}</span>
@@ -531,90 +685,78 @@ Item         Qty      Total
         {/* TAB 3: INVENTORY (WITH NEW FIELDS & EDIT OPTION) */}
         {activeTab === 'inventory' && (
           <div className="p-4 md:p-8 w-full h-full overflow-y-auto bg-white">
-            <h2 className="text-xl md:text-2xl font-black text-gray-800 mb-4 md:mb-6 flex items-center gap-2"><PackagePlus/> Manage Inventory & Stock</h2>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 md:mb-6 gap-4">
+              <h2 className="text-xl md:text-2xl font-black text-gray-800 flex items-center gap-2"><PackagePlus/> Manage Inventory & Stock</h2>
+              <div className="flex gap-2">
+                <button onClick={exportToCSV} className="bg-green-100 text-green-700 px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 border border-green-300 hover:bg-green-200 transition-colors"><Download size={16}/> Export</button>
+                <label className="bg-blue-100 text-blue-700 px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 border border-blue-300 hover:bg-blue-200 transition-colors cursor-pointer">
+                  <Upload size={16}/> Import
+                  <input type="file" accept=".csv" className="hidden" onChange={handleImportCSV} />
+                </label>
+              </div>
+            </div>
             
             <div className="bg-gray-50 p-4 md:p-5 rounded-xl border mb-4 md:mb-6 shadow-sm relative">
               {editItemId && (
-                <button onClick={() => { setEditItemId(null); setFormItem({name: '', barcode: '', size: '', color: '', purchasePrice: '', price: '', stock: '', vendor: '', purchaseDate: new Date().toISOString().split('T')[0], image: ''}); }} className="absolute top-4 right-4 bg-red-100 text-red-600 px-3 py-1 rounded text-xs font-bold flex items-center gap-1"><X size={14}/> Cancel Edit</button>
+                <button onClick={() => { setEditItemId(null); setFormItem({name: '', barcode: '', size: '', color: '', purchasePrice: '', price: '', stock: '', vendor: '', purchaseDate: new Date().toISOString().split('T')[0], image: ''}); }} className="absolute top-4 right-4 bg-red-100 text-red-600 px-3 py-1 rounded text-xs font-bold flex items-center gap-1"><X size={14}/> Cancel</button>
               )}
               <h3 className="font-bold text-gray-600 mb-4 uppercase text-xs md:text-sm">{editItemId ? '✏️ Edit Item' : '📦 Add New Item'}</h3>
               
               <form 
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4" 
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
+                  if (!user) return;
+                  const itemData = {
+                    ...formItem, shopId: user.uid, price: Number(formItem.price), purchasePrice: Number(formItem.purchasePrice), stock: Number(formItem.stock),
+                    barcode: formItem.barcode || Math.floor(Math.random()*1000000000).toString()
+                  };
                   if (editItemId) {
-                    // Update Item
-                    setInventory(prev => prev.map(i => i.id === editItemId ? { ...formItem, id: editItemId, price: Number(formItem.price), purchasePrice: Number(formItem.purchasePrice), stock: Number(formItem.stock) } : i));
-                    alert('Item Updated!');
+                    await updateDoc(doc(db, 'inventory', editItemId), itemData);
                     setEditItemId(null);
                   } else {
-                    // Add New Item
-                    const newItem = {
-                      ...formItem,
-                      id: Date.now().toString(),
-                      barcode: formItem.barcode || Math.floor(Math.random()*1000000000).toString(),
-                      price: Number(formItem.price),
-                      purchasePrice: Number(formItem.purchasePrice),
-                      stock: Number(formItem.stock)
-                    };
-                    setInventory([newItem, ...inventory]);
-                    alert('Item Added Successfully!');
+                    await addDoc(collection(db, 'inventory'), itemData);
                   }
-                  // Reset Form
                   setFormItem({ name: '', barcode: '', size: '', color: '', purchasePrice: '', price: '', stock: '', vendor: '', purchaseDate: new Date().toISOString().split('T')[0], image: '' });
                 }}
               >
                 <div className="lg:col-span-4 flex items-center gap-2 bg-blue-50 border border-blue-200 p-2 rounded-lg">
                   <ScanBarcode className="text-blue-500" size={16} />
-                  <input 
-                    name="barcode" 
-                    type="text" 
-                    value={formItem.barcode}
-                    onChange={e => setFormItem({...formItem, barcode: e.target.value})}
-                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('item-name-input')?.focus(); } }}
-                    placeholder="Scan Barcode here... (Leave blank for auto)" 
-                    className="w-full bg-transparent outline-none text-sm font-mono font-bold text-blue-700 placeholder-blue-400" 
-                  />
+                  <input name="barcode" type="text" value={formItem.barcode} onChange={e => setFormItem({...formItem, barcode: e.target.value})} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('item-name-input')?.focus(); } }} placeholder="Scan Barcode here... (Leave blank for auto)" className="w-full bg-transparent outline-none text-sm font-mono font-bold text-blue-700 placeholder-blue-400" />
                 </div>
 
                 <input id="item-name-input" required name="name" type="text" placeholder="Item Name (e.g. Shirt) *" value={formItem.name} onChange={e=>setFormItem({...formItem, name:e.target.value})} className="border p-2 rounded outline-none focus:border-blue-500 font-bold text-sm" />
                 
                 <select name="size" value={formItem.size} onChange={e => {
                   if (e.target.value === 'ADD_NEW') {
-                    const newSz = prompt("Naya Size likhein (e.g. XXL, 38):");
+                    const newSz = prompt("Naya Size likhein:");
                     if (newSz) { setSizes([...sizes, newSz]); setFormItem({...formItem, size: newSz}); }
                   } else { setFormItem({...formItem, size: e.target.value}); }
                 }} className="border p-2 rounded outline-none bg-white focus:border-blue-500 cursor-pointer text-sm">
-                  <option value="">Select Size...</option>
-                  {sizes.map(s => <option key={s} value={s}>{s}</option>)}
-                  <option value="ADD_NEW" className="text-blue-600 font-bold">+ Add New...</option>
+                  <option value="">Select Size...</option>{sizes.map(s => <option key={s} value={s}>{s}</option>)}<option value="ADD_NEW" className="text-blue-600 font-bold">+ Add New...</option>
                 </select>
 
                 <select name="color" value={formItem.color} onChange={e => {
                   if (e.target.value === 'ADD_NEW') {
-                    const newCol = prompt("Naya Color likhein (e.g. Maroon, Olive):");
+                    const newCol = prompt("Naya Color likhein:");
                     if (newCol) { setColors([...colors, newCol]); setFormItem({...formItem, color: newCol}); }
                   } else { setFormItem({...formItem, color: e.target.value}); }
                 }} className="border p-2 rounded outline-none bg-white focus:border-blue-500 cursor-pointer text-sm">
-                  <option value="">Select Color...</option>
-                  {colors.map(c => <option key={c} value={c}>{c}</option>)}
-                  <option value="ADD_NEW" className="text-blue-600 font-bold">+ Add New...</option>
+                  <option value="">Select Color...</option>{colors.map(c => <option key={c} value={c}>{c}</option>)}<option value="ADD_NEW" className="text-blue-600 font-bold">+ Add New...</option>
                 </select>
 
                 <select name="vendor" value={formItem.vendor} onChange={e=>setFormItem({...formItem, vendor: e.target.value})} className="border p-2 rounded outline-none bg-white cursor-pointer text-sm">
-                  <option value="">Select Vendor...</option>
-                  {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
+                  <option value="">Select Vendor...</option>{vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
                 </select>
 
                 <div className="flex gap-2">
-                  <input required name="purchasePrice" type="number" placeholder="Cost (₹) *" value={formItem.purchasePrice} onChange={e=>setFormItem({...formItem, purchasePrice: e.target.value})} className="w-1/2 border border-red-300 bg-red-50 p-2 rounded outline-none focus:border-red-500 font-bold text-sm" title="Kitne ka aaya (Purchase Price)" />
-                  <input required name="price" type="number" placeholder="MRP (₹) *" value={formItem.price} onChange={e=>setFormItem({...formItem, price: e.target.value})} className="w-1/2 border border-green-300 bg-green-50 p-2 rounded outline-none focus:border-green-500 font-bold text-sm" title="Kitne ka bechna hai (Sell Price)" />
+                  <input required name="purchasePrice" type="number" placeholder="Cost (₹) *" value={formItem.purchasePrice} onChange={e=>setFormItem({...formItem, purchasePrice: e.target.value})} className="w-1/2 border border-red-300 bg-red-50 p-2 rounded outline-none focus:border-red-500 font-bold text-sm" />
+                  <input required name="price" type="number" placeholder="MRP (₹) *" value={formItem.price} onChange={e=>setFormItem({...formItem, price: e.target.value})} className="w-1/2 border border-green-300 bg-green-50 p-2 rounded outline-none focus:border-green-500 font-bold text-sm" />
                 </div>
 
                 <div className="flex gap-2">
                   <input required name="stock" type="number" placeholder="Stock Qty *" value={formItem.stock} onChange={e=>setFormItem({...formItem, stock: e.target.value})} className="w-1/3 border p-2 rounded outline-none focus:border-blue-500 font-bold text-sm" />
-                  <input required name="purchaseDate" type="date" value={formItem.purchaseDate} onChange={e=>setFormItem({...formItem, purchaseDate: e.target.value})} className="w-2/3 border p-2 rounded outline-none focus:border-blue-500 text-xs text-gray-500" title="Kab Kharida (Purchase Date)" />
+                  <input required name="purchaseDate" type="date" value={formItem.purchaseDate} onChange={e=>setFormItem({...formItem, purchaseDate: e.target.value})} className="w-2/3 border p-2 rounded outline-none focus:border-blue-500 text-xs text-gray-500" />
                 </div>
 
                 <div className="relative col-span-1 lg:col-span-2">
@@ -642,7 +784,7 @@ Item         Qty      Total
                   </tr>
                 </thead>
                 <tbody>
-                  {inventory.map(item => (
+                  {inventory.length === 0 ? <tr><td colSpan={7} className="p-6 text-center text-gray-500 font-bold">No inventory found. Add or Import items.</td></tr> : inventory.map(item => (
                     <tr key={item.id} className="border-b hover:bg-gray-50">
                       <td className="p-3">
                         <div className="flex items-center gap-3">
@@ -688,12 +830,12 @@ Item         Qty      Total
         {activeTab === 'customers' && (
           <div className="p-4 md:p-8 w-full h-full overflow-y-auto bg-white">
             <h2 className="text-xl md:text-2xl font-black text-gray-800 mb-4 md:mb-6 flex items-center gap-2"><Users/> Customer Profiles</h2>
-            {customers.length === 0 ? <p className="text-gray-500">No customers yet.</p> : (
+            {customers.length === 0 ? <p className="text-gray-500 font-bold p-4 bg-gray-50 rounded border text-center">No customers found. Data will auto-save on checkout.</p> : (
               <div className="overflow-x-auto w-full">
                 <table className="w-full text-left border-collapse border min-w-[500px]">
                   <thead><tr className="bg-gray-100"><th className="p-3">Name</th><th className="p-3">Phone</th><th className="p-3">Total Spent (₹)</th><th className="p-3">Last Visit</th></tr></thead>
                   <tbody>
-                    {customers.map((c, i) => (<tr key={i} className="border-b"><td className="p-3 font-bold">{c.name}</td><td className="p-3 font-mono">{c.phone}</td><td className="p-3 font-black text-green-600">₹{c.totalSpent.toFixed(2)}</td><td className="p-3 text-gray-500">{c.lastVisit}</td></tr>))}
+                    {customers.map((c, i) => (<tr key={i} className="border-b hover:bg-gray-50"><td className="p-3 font-bold">{c.name}</td><td className="p-3 font-mono">{c.phone}</td><td className="p-3 font-black text-green-600">₹{c.totalSpent.toFixed(2)}</td><td className="p-3 text-gray-500">{c.lastVisit}</td></tr>))}
                   </tbody>
                 </table>
               </div>
@@ -708,15 +850,21 @@ Item         Qty      Total
             <div className="bg-blue-50 p-4 md:p-5 rounded-xl border border-blue-100 mb-6 flex flex-col sm:flex-row gap-3 md:gap-4">
               <input type="text" id="vName" placeholder="Vendor Name" className="flex-1 p-2 border rounded outline-none focus:border-blue-500" />
               <input type="text" id="vPhone" placeholder="Phone No." className="flex-1 p-2 border rounded outline-none focus:border-blue-500" />
-              <button onClick={()=>{
+              <button onClick={async ()=>{
+                if(!user) return;
                 const n = (document.getElementById('vName') as HTMLInputElement).value;
                 const p = (document.getElementById('vPhone') as HTMLInputElement).value;
-                if(n) { setVendors([...vendors, {id: Date.now().toString(), name:n, phone:p, supplied:'Miscellaneous'}]); alert('Vendor Added'); }
+                if(n) { 
+                  await addDoc(collection(db, 'vendors'), { shopId: user.uid, name:n, phone:p, supplied:'Miscellaneous' }); 
+                  alert('Vendor Added Successfully!'); 
+                  (document.getElementById('vName') as HTMLInputElement).value = '';
+                  (document.getElementById('vPhone') as HTMLInputElement).value = '';
+                }
               }} className="bg-blue-600 text-white px-6 py-2 font-bold rounded hover:bg-blue-700 shadow">Add Vendor</button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {vendors.map(v => (
-                <div key={v.id} className="border p-4 rounded-xl shadow-sm bg-white"><p className="font-black text-lg uppercase">{v.name}</p><p className="font-mono text-gray-600 mt-1">📞 {v.phone}</p></div>
+              {vendors.length === 0 ? <p className="text-gray-400 font-bold col-span-3">No vendors added yet.</p> : vendors.map(v => (
+                <div key={v.id} className="border p-4 rounded-xl shadow-sm bg-white hover:border-blue-300 transition-colors"><p className="font-black text-lg uppercase text-gray-800">{v.name}</p><p className="font-mono text-gray-500 mt-1">📞 {v.phone}</p></div>
               ))}
             </div>
           </div>
@@ -728,7 +876,7 @@ Item         Qty      Total
             <h2 className="text-xl md:text-2xl font-black text-gray-800 mb-4 md:mb-6 flex items-center gap-2"><Settings/> System Settings</h2>
             
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-gray-50 p-4 md:p-6 rounded-xl border space-y-4">
+              <div className="bg-gray-50 p-4 md:p-6 rounded-xl border space-y-4 shadow-sm">
                 <h3 className="font-black text-gray-700 flex items-center gap-2"><User size={18}/> Store Details</h3>
                 <div>
                   <label className="text-xs font-bold text-gray-500 uppercase">Store Name</label>
@@ -742,46 +890,48 @@ Item         Qty      Total
                   <label className="text-xs font-bold text-gray-500 uppercase">Store Address</label>
                   <textarea value={storeSettings.address} onChange={e=>setStoreSettings({...storeSettings, address: e.target.value})} className="w-full p-2 border rounded mt-1 outline-none focus:border-blue-500" />
                 </div>
-                <div className="border-t pt-4">
+                <div className="border-t pt-4 border-gray-200">
                   <label className="text-xs font-bold text-gray-500 uppercase flex items-center gap-2"><QrCode size={14}/> UPI ID (For Bill QR Code)</label>
                   <input type="text" placeholder="e.g. 9876543210@paytm" value={storeSettings.upiId} onChange={e=>setStoreSettings({...storeSettings, upiId: e.target.value})} className="w-full p-2 border border-blue-300 bg-blue-50 rounded mt-1 font-mono font-bold outline-none focus:border-blue-600" />
                 </div>
               </div>
 
-              <div className="bg-gray-50 p-4 md:p-6 rounded-xl border space-y-6">
+              <div className="bg-gray-50 p-4 md:p-6 rounded-xl border space-y-6 shadow-sm">
                 <h3 className="font-black text-gray-700 flex items-center gap-2"><Bluetooth size={18}/> Hardware & Print Settings</h3>
                 
-                <div className="bg-white p-4 border rounded-lg">
+                <div className="bg-white p-4 border rounded-lg shadow-sm">
                   <div className="flex justify-between items-center mb-2">
                     <label className="font-bold text-gray-700 flex items-center gap-2"><ScanBarcode size={16}/> Barcode Scanner (USB/BT)</label>
                     <input type="checkbox" checked={storeSettings.enableScanner} onChange={e => setStoreSettings({...storeSettings, enableScanner: e.target.checked})} className="w-5 h-5 cursor-pointer accent-blue-600" />
                   </div>
                 </div>
 
-                <div className="bg-white p-4 border rounded-lg space-y-3">
+                <div className="bg-white p-4 border rounded-lg space-y-3 shadow-sm">
                   <div>
-                    <label className="font-bold text-gray-700 flex items-center gap-2 mb-2">
-                      <Printer size={16}/> Printer Paper Size
-                    </label>
-                    <select value={storeSettings.paperSize} onChange={e => setStoreSettings({...storeSettings, paperSize: e.target.value})} className="w-full p-2 border rounded text-sm font-bold cursor-pointer outline-none bg-gray-50">
+                    <label className="font-bold text-gray-700 flex items-center gap-2 mb-2"><Printer size={16}/> Printer Paper Size</label>
+                    <select value={storeSettings.paperSize} onChange={e => setStoreSettings({...storeSettings, paperSize: e.target.value})} className="w-full p-2 border rounded text-sm font-bold cursor-pointer outline-none bg-gray-50 focus:border-blue-500">
                       <option value="80mm">80mm Thermal Printer (Standard)</option>
                       <option value="58mm">58mm Thermal Printer (Mini)</option>
                       <option value="A4">A4 Size Printer (Normal/Laser)</option>
                     </select>
                   </div>
                   <div className="border-t pt-3">
-                    <label className="font-bold text-gray-700 flex items-center gap-2 mb-2">
-                      📱 Mobile Print Method (Android)
-                    </label>
-                    <select value={storeSettings.printerMode} onChange={e => setStoreSettings({...storeSettings, printerMode: e.target.value})} className="w-full p-2 border rounded text-sm font-bold cursor-pointer outline-none bg-gray-50 border-blue-300">
+                    <label className="font-bold text-gray-700 flex items-center gap-2 mb-2">📱 Mobile Print Method (Android)</label>
+                    <select value={storeSettings.printerMode} onChange={e => setStoreSettings({...storeSettings, printerMode: e.target.value})} className="w-full p-2 border rounded text-sm font-bold cursor-pointer outline-none bg-blue-50 border-blue-300 text-blue-800">
                       <option value="browser">Standard Browser Print (PC / iOS / AirPrint)</option>
                       <option value="rawbt">RawBT App (Android Direct Bluetooth)</option>
                     </select>
-                    <p className="text-[10px] text-gray-500 mt-1">Mobile se direct BT printer par print nikalne ke liye 'RawBT' select karein aur RawBT app download karein.</p>
+                    <p className="text-[10px] text-gray-500 mt-1 leading-tight">Mobile se direct BT printer par print nikalne ke liye 'RawBT' select karein aur RawBT app download karein.</p>
                   </div>
                 </div>
 
-                <button onClick={()=>alert('Hardware & Store Settings Saved Successfully!')} className="w-full bg-green-600 text-white font-black py-3 rounded shadow hover:bg-green-500">Save All Settings</button>
+                <button onClick={async ()=>{
+                  if(!user) return;
+                  try {
+                    await setDoc(doc(db, 'settings', user.uid), { ...storeSettings, shopId: user.uid });
+                    alert('Hardware & Store Settings Saved to Cloud Successfully!');
+                  } catch(e) { alert("Failed to save settings: " + e); }
+                }} className="w-full bg-green-600 text-white font-black py-3 rounded-lg shadow-md hover:bg-green-500 transition-all">Save All Settings to Cloud</button>
               </div>
             </div>
           </div>
@@ -792,24 +942,19 @@ Item         Qty      Total
       {/* MOBILE BOTTOM NAVIGATION */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 bg-gray-900 text-gray-400 flex justify-between px-2 py-2 border-t border-gray-800 z-50">
         <button onClick={() => {setActiveTab('billing'); setShowMobileCart(false);}} className={`flex flex-col items-center p-2 rounded-lg flex-1 ${activeTab==='billing'?'text-blue-400 bg-gray-800':''}`}>
-          <ShoppingBag size={20}/>
-          <span className="text-[10px] mt-1 font-bold">POS</span>
+          <ShoppingBag size={20}/><span className="text-[10px] mt-1 font-bold">POS</span>
         </button>
         <button onClick={() => setActiveTab('reports')} className={`flex flex-col items-center p-2 rounded-lg flex-1 ${activeTab==='reports'?'text-blue-400 bg-gray-800':''}`}>
-          <BarChart3 size={20}/>
-          <span className="text-[10px] mt-1 font-bold">Sales</span>
+          <BarChart3 size={20}/><span className="text-[10px] mt-1 font-bold">Sales</span>
         </button>
         <button onClick={() => setActiveTab('inventory')} className={`flex flex-col items-center p-2 rounded-lg flex-1 ${activeTab==='inventory'?'text-blue-400 bg-gray-800':''}`}>
-          <PackagePlus size={20}/>
-          <span className="text-[10px] mt-1 font-bold">Stock</span>
+          <PackagePlus size={20}/><span className="text-[10px] mt-1 font-bold">Stock</span>
         </button>
         <button onClick={() => setActiveTab('customers')} className={`flex flex-col items-center p-2 rounded-lg flex-1 ${activeTab==='customers'?'text-blue-400 bg-gray-800':''}`}>
-          <Users size={20}/>
-          <span className="text-[10px] mt-1 font-bold">CRM</span>
+          <Users size={20}/><span className="text-[10px] mt-1 font-bold">CRM</span>
         </button>
         <button onClick={() => setActiveTab('settings')} className={`flex flex-col items-center p-2 rounded-lg flex-1 ${activeTab==='settings'?'text-blue-400 bg-gray-800':''}`}>
-          <Settings size={20}/>
-          <span className="text-[10px] mt-1 font-bold">Settings</span>
+          <Settings size={20}/><span className="text-[10px] mt-1 font-bold">Settings</span>
         </button>
       </div>
 
