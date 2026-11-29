@@ -1,7 +1,7 @@
 {
   "appId": "com.bumbumsolution.retailpos",
   "appName": "Retail POS",
-  "webDir": "public",
+  "webDir": "out",
   "bundledWebRuntime": false,
   "server": {
     "url": "https://smart-pos-master-ten.vercel.app/RetailPos",
