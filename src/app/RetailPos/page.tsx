@@ -903,9 +903,26 @@ Item         Qty      Total
                       
                       {/* 🔥 NEW BARCODE PRINT BUTTON ADDED HERE 🔥 */}
                       <td className="p-3 text-center flex items-center justify-center gap-2">
+                        {/* 🚀 PRINT BARCODE */}
                         <button onClick={() => printBarcodeLabel(item)} title="Print Barcode Label" className="p-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-800 hover:text-white transition-colors">
                           <ScanBarcode size={16}/>
                         </button>
+                        
+                        {/* 🚀 DUPLICATE (COPY) ITEM */}
+                        <button onClick={() => {
+                          setEditItemId(null); // Null मतलब हम नई एंट्री कर रहे हैं
+                          setFormItem({
+                            name: item.name, barcode: '', size: item.size || '', color: item.color || '',
+                            purchasePrice: item.purchasePrice || '', price: item.price, stock: item.stock,
+                            vendor: item.vendor || '', purchaseDate: item.purchaseDate || new Date().toISOString().split('T')[0], image: item.image || ''
+                          });
+                          window.scrollTo(0,0); 
+                          alert('Item Copied! Please change details (like Color/Size) and click "+ Add Item to Inventory"');
+                        }} title="Duplicate Item" className="p-2 bg-green-50 text-green-600 rounded hover:bg-green-600 hover:text-white transition-colors">
+                          <Copy size={16}/>
+                        </button>
+
+                        {/* 🚀 EDIT */}
                         <button onClick={() => {
                           setEditItemId(item.id);
                           setFormItem({
