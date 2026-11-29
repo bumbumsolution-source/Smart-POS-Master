@@ -123,7 +123,8 @@ export default function RetailPos() {
           enableScanner: true,
           paperSize: '80mm',
           printerMode: 'browser',
-          validUpto: twoMonthsFromNow.toISOString() 
+          validUpto: twoMonthsFromNow.toISOString(),
+          lastBillNumber: 0 // 🚀 सीरियल बिल नंबर के लिए
         });
 
         alert("🎉 बधाई हो! आपकी दुकान रजिस्टर हो गयी। आपको 2 महीने का FREE TRIAL मिला है।");
