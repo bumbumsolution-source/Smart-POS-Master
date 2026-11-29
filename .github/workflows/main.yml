@@ -3,7 +3,7 @@ name: Generate Retail POS APK
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch: # यह आपको GitHub पर एक "Run workflow" बटन देगा
+  workflow_dispatch:
 
 jobs:
   build-android:
@@ -24,17 +24,19 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: 📦 Install NPM Packages & Capacitor
-        run: |
-          npm install
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+      - name: 📦 Install Dependencies
+        run: npm install
 
-      - name: 📱 Add Android Platform
+      - name: 🏗️ Build Next.js App
+        run: npm run build
+
+      - name: 🤖 Setup Capacitor & Android
         run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
           npx cap sync android
 
-      - name: 🔨 Build APK
+      - name: 🔨 Build APK with Gradle
         run: |
           cd android
           chmod +x gradlew
