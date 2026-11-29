@@ -8,7 +8,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, onSnapshot } from 'firebase/firestore';
 
 // 🛑 IMPORTANT: यहाँ अपनी असली ईमेल आईडी डालें (जिससे आप एडमिन पैनल खोलना चाहते हैं)
-const SUPER_ADMIN_EMAIL = "admin@gmail.com"; 
+const SUPER_ADMIN_EMAIL = "bumbumsolution@gmail.com"; 
 
 export default function RetailAdminPanel() {
   const [user, setUser] = useState<any>(null);
