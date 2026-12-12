@@ -1570,7 +1570,8 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                       { id: 'all', label: 'All' },
                       { id: 'paid', label: 'Paid (Cash)' },
                       { id: 'udhar', label: 'Udhar' },
-                      { id: 'buy', label: 'Buy' }
+                      { id: 'buy', label: 'Buy' },
+                      { id: 'expense', label: 'Kharcha' }
                     ] as const).map((f) => (
                       <button
                         key={f.id}
