@@ -2371,8 +2371,8 @@ export default function MilkDairySaaS() {
                 profileHistory.map((r, i) => (
                   <div key={r.id || i} className="bg-white p-3.5 rounded-2xl border border-slate-200 flex justify-between items-center shadow-sm">
                     <div className="flex items-center gap-3">
-                      <div className={`text-center p-2 rounded-xl min-w-[54px] ${r.entryType === 'Payment' ? 'bg-purple-50 text-purple-700' : 'bg-slate-100 text-slate-800'}`}>
-                        <p className="text-[9px] font-black uppercase">{r.entryType === 'Payment' ? r.mode : r.shift}</p>
+                     <div className={`text-center p-2 rounded-xl min-w-[54px] ${r.entryType === 'Payment' ? 'bg-purple-50 text-purple-700' : r.entryType === 'Udhar' ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-800'}`}>
+                        <p className="text-[9px] font-black uppercase">{r.entryType === 'Payment' ? r.mode : r.entryType === 'Udhar' ? 'UDHAR' : r.shift}</p>
                         <p className="font-black text-xs">{(r.date || '').slice(5)}</p>
                       </div>
                       <div>
@@ -2380,13 +2380,17 @@ export default function MilkDairySaaS() {
                           <p className="font-black text-purple-700 text-sm">
                             {profilePerson.type === 'farmer' ? 'Paid Cash' : 'Received Cash'}
                           </p>
+                        ) : r.entryType === 'Udhar' ? (
+                          <p className="font-black text-orange-700 text-sm">
+                            Extra Udhar ({r.note || 'Cash/Item'})
+                          </p>
                         ) : (
                           <p className="font-black text-slate-900 text-sm">
                             {r.liters} Ltr {r.fat ? `@ ${r.fat}% Fat` : ''}
                           </p>
                         )}
                         <p className="text-xs font-bold text-slate-500">
-                          {r.entryType === 'Payment' ? (r.note || 'Cash Settlement') : `Rate: ₹${r.rate}/L ${r.note ? `| ${r.note}` : ''}`}
+                          {r.entryType === 'Payment' ? (r.note || 'Cash Settlement') : r.entryType === 'Udhar' ? 'Udhar Khata Entry' : `Rate: ₹${r.rate}/L ${r.note ? `| ${r.note}` : ''}`}
                         </p>
                       </div>
                     </div>
