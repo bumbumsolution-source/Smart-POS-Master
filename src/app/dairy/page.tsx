@@ -920,12 +920,15 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
             ${dairySettings.phone ? `<div>Mob: ${dairySettings.phone}</div>` : ''}
           </div>
           <div class="line"></div>
-          <div class="center bold">${type === 'Purchase' ? 'MILK PURCHASE SLIP' : type === 'Sale' ? 'MILK SALE BILL' : type === 'Udhar' ? 'EXTRA UDHAR SLIP' : 'PAYMENT RECEIPT'}</div>
+         <div class="center bold">${type === 'Purchase' ? 'MILK PURCHASE SLIP' : type === 'ProductSale' ? 'DAIRY PRODUCTS BILL' : type === 'Sale' ? 'MILK SALE BILL' : type === 'Udhar' ? 'EXTRA UDHAR SLIP' : 'PAYMENT RECEIPT'}</div>
           <div class="line"></div>
           <div>Date: ${record.date} ${record.shift ? `| ${record.shift}` : ''}</div>
-          <div>Name: ${record.personName}</div>
+          <div>Name: ${record.personName} ${record.personPhone ? `(${record.personPhone})` : ''}</div>
+          ${record.paymentMode ? `<div>Mode: ${record.paymentMode}</div>` : ''}
           <div class="line"></div>
-          ${type !== 'Payment' && type !== 'Udhar' ? `
+          ${type === 'ProductSale' && record.items ? `
+            ${record.items.map((it: any) => `<div class="row"><span>${it.name} (${it.qty}${it.unit})</span><span>Rs.${(it.qty * it.price).toFixed(0)}</span></div>`).join('')}
+          ` : type !== 'Payment' && type !== 'Udhar' ? `
             <div class="row"><span>Quantity:</span><span class="bold">${record.liters} Ltr</span></div>
             ${record.fat ? `<div class="row"><span>Fat %:</span><span>${record.fat}%</span></div>` : ''}
             ${record.snf ? `<div class="row"><span>SNF %:</span><span>${record.snf}%</span></div>` : ''}
