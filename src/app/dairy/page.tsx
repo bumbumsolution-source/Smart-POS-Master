@@ -1045,7 +1045,13 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
   const totalPayable = farmers.reduce((s, f) => s + (f.balance || 0), 0);
   const totalReceivable = customers.reduce((s, c) => s + (c.balance || 0), 0);
 
- const recentFeed = sortDesc([...allPurchases, ...allSales, ...allPayments, ...allUdhar]).slice(0, 15);
+ const todayAllTx = sortDesc([...allPurchases, ...allSales, ...allPayments, ...allUdhar]).filter((r) => r.date === todayStr);
+  const filteredTodayTx = todayAllTx.filter((r) => {
+    if (todayTxFilter === 'paid') return r.paymentStatus === 'paid' || r.entryType === 'Payment';
+    if (todayTxFilter === 'udhar') return (r.entryType === 'Sale' || r.entryType === 'ProductSale') && r.paymentStatus !== 'paid' || r.entryType === 'Udhar';
+    if (todayTxFilter === 'buy') return r.entryType === 'Purchase';
+    return true;
+  });
   // Route Computations
   const sortedCustomersByRoute = [...customers].sort((a, b) => {
     const orderA = Number(a.routeOrder) || 9999;
