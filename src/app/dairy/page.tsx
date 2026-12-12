@@ -164,8 +164,9 @@ export default function MilkDairySaaS() {
         const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
         const trialEnd = new Date();
         trialEnd.setMonth(trialEnd.getMonth() + 2);
-        await setDoc(doc(db, 'dairy_configs', cred.user.uid), {
+       await setDoc(doc(db, 'dairy_configs', cred.user.uid), {
           shopId: cred.user.uid,
+          ownerEmail: cred.user.email || authEmail,
           name: 'My New Dairy',
           phone: '',
           address: '',
