@@ -1388,6 +1388,150 @@ export default function MilkDairySaaS() {
             </div>
           )}
 
+          {/* ================= TAB: UDHAR KHATA ================= */}
+          {activeTab === 'udhar' && (
+            <div className="space-y-5 max-w-6xl mx-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <StatCard
+                  label="कुल ग्राहक उधार (लेना है)"
+                  value={`₹${totalReceivable.toFixed(0)}`}
+                  sub={`${customers.filter((c) => (c.balance || 0) > 0).length} Customers Due`}
+                  color="orange"
+                />
+                <StatCard
+                  label="किसानों को देना है"
+                  value={`₹${totalPayable.toFixed(0)}`}
+                  sub={`${farmers.filter((f) => (f.balance || 0) > 0).length} Farmers Due`}
+                  color="red"
+                />
+                <StatCard
+                  label="आज कैश जमा हुआ"
+                  value={`₹${allPayments.filter((p) => p.date === todayStr && p.personType === 'customer').reduce((s, x) => s + (x.amount || 0), 0).toFixed(0)}`}
+                  sub="Today Received"
+                  color="green"
+                />
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
+                <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl">
+                  <button
+                    onClick={() => setUdharSubTab('customers')}
+                    className={`flex-1 md:flex-none px-4 py-2 rounded-lg text-xs font-black ${udharSubTab === 'customers' ? 'bg-orange-500 text-white shadow' : 'text-slate-600'}`}
+                  >
+                    ग्राहक उधार (लेना है)
+                  </button>
+                  <button
+                    onClick={() => setUdharSubTab('farmers')}
+                    className={`flex-1 md:flex-none px-4 py-2 rounded-lg text-xs font-black ${udharSubTab === 'farmers' ? 'bg-red-600 text-white shadow' : 'text-slate-600'}`}
+                  >
+                    किसान बकाया (देना है)
+                  </button>
+                </div>
+
+                <div className="flex gap-2 items-center flex-1">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-3 text-slate-400" size={16} />
+                    <input
+                      type="text"
+                      placeholder="नाम या मोबाइल से खोजें..."
+                      value={udharSearch}
+                      onChange={(e) => setUdharSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <button
+                    onClick={() => setUdharOnlyDue(!udharOnlyDue)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black border shrink-0 ${udharOnlyDue ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                  >
+                    {udharOnlyDue ? 'Due > ₹0' : 'Show All'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {(udharSubTab === 'customers' ? customers : farmers)
+                  .filter((p) => {
+                    if (udharOnlyDue && (p.balance || 0) <= 0) return false;
+                    if (udharSearch.trim()) {
+                      const q = udharSearch.toLowerCase();
+                      return (p.name || '').toLowerCase().includes(q) || (p.phone || '').includes(q);
+                    }
+                    return true;
+                  })
+                  .sort((a, b) => (b.balance || 0) - (a.balance || 0))
+                  .map((p) => {
+                    const pType = udharSubTab === 'customers' ? 'customer' : 'farmer';
+                    return (
+                      <div key={p.id} className="bg-white p-4 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div
+                          onClick={() => { setProfilePerson({ ...p, type: pType }); setModal('profile'); }}
+                          className="cursor-pointer flex-1"
+                        >
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-black text-slate-900 text-base uppercase hover:text-blue-600">{p.name}</h3>
+                            <span className="text-[10px] font-black text-slate-400">#{p.code || '-'}</span>
+                          </div>
+                          <p className="text-xs font-bold text-slate-500 mt-0.5">
+                            {p.phone || 'No Phone'} {p.address ? `| ${p.address}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                          <div className="mr-2">
+                            <p className="text-[10px] font-black text-slate-400 uppercase">
+                              {pType === 'customer' ? 'उधार बाकी' : 'देना बाकी'}
+                            </p>
+                            <p className={`text-xl font-black ${pType === 'customer' ? 'text-orange-600' : 'text-red-600'}`}>
+                              ₹{(p.balance || 0).toFixed(0)}
+                            </p>
+                          </div>
+
+                          {pType === 'customer' && (
+                            <button
+                              onClick={() => {
+                                setSelectedPerson(p);
+                                setReturnToProfile(false);
+                                setUdharForm({ amount: '', note: '' });
+                                setModal('udhar_add');
+                              }}
+                              className="bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 px-3 py-2 rounded-xl text-xs font-black"
+                            >
+                              + Udhar
+                            </button>
+                          )}
+
+                          <button
+                            onClick={() => {
+                              setProfilePerson({ ...p, type: pType });
+                              setReturnToProfile(false);
+                              setPaymentForm({ amount: '', mode: 'Cash', note: '' });
+                              setModal('payment');
+                            }}
+                            className="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-xl text-xs font-black shadow"
+                          >
+                            {pType === 'customer' ? '₹ Jama' : '₹ Pay'}
+                          </button>
+
+                          <button
+                            onClick={() => shareOnWhatsApp({ ...p, type: pType }, getPersonHistory({ ...p, type: pType }))}
+                            className="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                            title="WhatsApp Reminder"
+                          >
+                            <Share2 size={14} /> WhatsApp
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {(udharSubTab === 'customers' ? customers : farmers).filter((p) => !udharOnlyDue || (p.balance || 0) > 0).length === 0 && (
+                  <div className="bg-white p-10 rounded-3xl border border-slate-200 text-center text-slate-400 font-bold">
+                    अभी किसी का बकाया उधार नहीं है!
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           {/* ================= TAB 3 & 4: FARMERS / CUSTOMERS ================= */}
           {(activeTab === 'farmers' || activeTab === 'customers') && (
             <div className="space-y-4 max-w-6xl mx-auto">
