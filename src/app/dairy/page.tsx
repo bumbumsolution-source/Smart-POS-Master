@@ -2159,7 +2159,7 @@ export default function MilkDairySaaS() {
                   {profilePerson.type === 'farmer' ? 'Pay Cash to Farmer (पैसे दें)' : 'Receive Cash (पैसे जमा करें)'}
                 </h3>
               </div>
-              <button onClick={() => setModal('profile')} className="p-2 bg-white/20 rounded-full"><X size={18} /></button>
+              <button onClick={() => setModal(returnToProfile ? 'profile' : null)} className="p-2 bg-white/20 rounded-full"><X size={18} /></button>
             </div>
 
             <form onSubmit={handleSavePayment} className="p-6 space-y-4">
