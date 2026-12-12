@@ -941,7 +941,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
           <div class="row" style="font-size:15px;font-weight:bold;">
             <span>TOTAL:</span><span>Rs. ${record.amount}</span>
           </div>
-          ${type === 'Sale' && qrUrl ? `
+          ${(type === 'Sale' || type === 'ProductSale') && qrUrl ? `
             <div class="line"></div>
             <div class="center">
               <div style="font-size:10px;">Scan to Pay UPI</div>
