@@ -879,7 +879,7 @@ export default function MilkDairySaaS() {
             <div className="w-16 h-16 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg">
               <Droplets size={32} />
             </div>
-            <h1 className="text-2xl font-black text-slate-900 uppercase">Milk Dairy SaaS</h1>
+            <h1 className="text-2xl font-black text-slate-900 uppercase">Milk Dairy</h1>
             <p className="text-xs font-bold text-slate-500 mt-1 uppercase tracking-wider">
               {authMode === 'login' ? 'Login to Your Dairy' : authMode === 'signup' ? 'Register New Dairy (2 Months Free)' : 'Reset Password'}
             </p>
