@@ -860,7 +860,89 @@ export default function MilkDairySaaS() {
       showToast('Update failed: ' + err.message, 'error');
     }
   };
+// --- EXPENSE & GALLA CLOSING HANDLERS ---
+  const handleSaveExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !expenseForm.title.trim()) return showToast('खर्चे का नाम लिखें!', 'error');
+    const amt = parseFloat(expenseForm.amount);
+    if (!amt || amt <= 0) return showToast('सही राशि दर्ज करें!', 'error');
 
+    try {
+      await addDoc(collection(db, 'dairy_expenses'), {
+        shopId: user.uid,
+        date: activeTab === 'galla' ? gallaDate : todayStr,
+        title: toTitleCase(expenseForm.title.trim()),
+        category: expenseForm.category,
+        amount: Number(amt.toFixed(2)),
+        mode: expenseForm.mode,
+        note: toTitleCase(expenseForm.note.trim()),
+        entryType: 'Expense',
+        createdAtMs: Date.now(),
+        timestamp: serverTimestamp()
+      });
+      showToast(`₹${amt} खर्चा सेव हो गया!`);
+      setExpenseForm({ title: '', category: 'Petrol / Transport', amount: '', mode: 'Cash', note: '' });
+      setModal(null);
+    } catch (err: any) {
+      showToast('Save failed: ' + err.message, 'error');
+    }
+  };
+
+  const handleDeleteExpense = async (expId: string) => {
+    try {
+      await deleteDoc(doc(db, 'dairy_expenses', expId));
+      showToast('खर्चा हटा दिया गया!');
+    } catch (err: any) {
+      showToast('Delete failed: ' + err.message, 'error');
+    }
+  };
+
+  const printGallaClosing = (stats: any) => {
+    const win = window.open('', '_blank', 'width=420,height=700');
+    if (!win) return showToast('कृपया Pop-up Allow करें!', 'error');
+    const widthCss = dairySettings.paperSize === '58mm' ? '48mm' : '72mm';
+    win.document.write(`
+      <html>
+        <head>
+          <style>
+            @page { margin: 0; }
+            body { font-family: monospace; width: ${widthCss}; margin: 0 auto; padding: 8px; font-size: 12px; color: #000; }
+            .center { text-align: center; }
+            .line { border-top: 1px dashed #000; margin: 6px 0; }
+            .row { display: flex; justify-content: space-between; margin: 3px 0; }
+            .bold { font-weight: bold; }
+          </style>
+        </head>
+        <body onload="setTimeout(()=>{ window.print(); window.close(); }, 500);">
+          <div class="center bold" style="font-size:15px;">${dairySettings.name}</div>
+          <div class="center">DAILY GALLA & PROFIT CLOSING</div>
+          <div class="center">Date: ${gallaDate}</div>
+          <div class="line"></div>
+          <div class="bold">MILK STOCK BALANCE</div>
+          <div class="row"><span>Milk Buy (In):</span><span>${stats.buyLiters.toFixed(1)} L</span></div>
+          <div class="row"><span>Milk Sold (Out):</span><span>${stats.saleLiters.toFixed(1)} L</span></div>
+          <div class="row bold"><span>Milk Balance:</span><span>${stats.milkLeftLiters.toFixed(1)} L</span></div>
+          <div class="line"></div>
+          <div class="bold">GALLA CASH FLOW</div>
+          <div class="row"><span>Paid Sales (Cash/UPI):</span><span>Rs.${stats.paidSalesAmt.toFixed(0)}</span></div>
+          <div class="row"><span>Customer Udhar Jama:</span><span>Rs.${stats.custJamaAmt.toFixed(0)}</span></div>
+          <div class="row bold"><span>Total Cash In (+):</span><span>Rs.${stats.totalCashIn.toFixed(0)}</span></div>
+          <div class="row"><span>Farmer Paid (-):</span><span>Rs.${stats.farmerPaidAmt.toFixed(0)}</span></div>
+          <div class="row"><span>Shop Expenses (-):</span><span>Rs.${stats.expensesAmt.toFixed(0)}</span></div>
+          <div class="row bold" style="font-size:14px;"><span>NET GALLA CASH:</span><span>Rs.${stats.netGallaCash.toFixed(0)}</span></div>
+          <div class="line"></div>
+          <div class="bold">BUSINESS PROFIT</div>
+          <div class="row"><span>Total Sales Value:</span><span>Rs.${stats.totalSalesValue.toFixed(0)}</span></div>
+          <div class="row"><span>Milk Buy Cost (-):</span><span>Rs.${stats.buyAmt.toFixed(0)}</span></div>
+          <div class="row"><span>Expenses (-):</span><span>Rs.${stats.expensesAmt.toFixed(0)}</span></div>
+          <div class="row bold" style="font-size:14px;"><span>NET PROFIT:</span><span>Rs.${stats.netProfit.toFixed(0)}</span></div>
+          <div class="line"></div>
+          <div class="center">Printed: ${new Date().toLocaleTimeString()}</div>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {
