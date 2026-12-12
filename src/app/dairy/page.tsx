@@ -2309,8 +2309,16 @@ export default function MilkDairySaaS() {
                   >
                     <Plus size={14} /> {profilePerson.type === 'farmer' ? 'Buy Milk' : 'Sell Milk'}
                   </button>
+                 {profilePerson.type === 'customer' && (
+                    <button
+                      onClick={() => { setSelectedPerson(profilePerson); setReturnToProfile(true); setUdharForm({ amount: '', note: '' }); setModal('udhar_add'); }}
+                      className="bg-orange-600 hover:bg-orange-700 text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                    >
+                      <Plus size={14} /> Extra Udhar
+                    </button>
+                  )}
                   <button
-                    onClick={() => { setPaymentForm({ amount: '', mode: 'Cash', note: '' }); setModal('payment'); }}
+                    onClick={() => { setReturnToProfile(true); setPaymentForm({ amount: '', mode: 'Cash', note: '' }); setModal('payment'); }}
                     className="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1"
                   >
                     <IndianRupee size={14} /> {profilePerson.type === 'farmer' ? 'Pay Cash' : 'Receive Cash'}
