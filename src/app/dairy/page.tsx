@@ -1805,14 +1805,15 @@ export default function MilkDairySaaS() {
         </main>
       </div>
 
-      {/* --- MOBILE BOTTOM NAVIGATION --- */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around py-2 px-0.5 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-        <MobBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={19} />} label="Home" onClick={() => setActiveTab('dashboard')} />
-        <MobBtn active={activeTab === 'route'} icon={<Truck size={19} />} label="Route" onClick={() => setActiveTab('route')} />
-        <MobBtn active={activeTab === 'farmers'} icon={<Users size={19} />} label="Farmers" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} />
-        <MobBtn active={activeTab === 'customers'} icon={<ShoppingCart size={19} />} label="Cust." onClick={() => { setActiveTab('customers'); setListSearch(''); }} />
-        <MobBtn active={activeTab === 'reports'} icon={<BarChart3 size={19} />} label="Report" onClick={() => setActiveTab('reports')} />
-        <MobBtn active={activeTab === 'settings'} icon={<Settings size={19} />} label="Setup" onClick={() => setActiveTab('settings')} />
+     {/* --- MOBILE BOTTOM NAVIGATION --- */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 grid grid-cols-7 py-2 px-0.5 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+        <MobBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={18} />} label="Home" onClick={() => setActiveTab('dashboard')} />
+        <MobBtn active={activeTab === 'route'} icon={<Truck size={18} />} label="Route" onClick={() => setActiveTab('route')} />
+        <MobBtn active={activeTab === 'udhar'} icon={<Wallet size={18} />} label="Udhar" onClick={() => setActiveTab('udhar')} />
+        <MobBtn active={activeTab === 'farmers'} icon={<Users size={18} />} label="Kisan" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} />
+        <MobBtn active={activeTab === 'customers'} icon={<ShoppingCart size={18} />} label="Cust." onClick={() => { setActiveTab('customers'); setListSearch(''); }} />
+        <MobBtn active={activeTab === 'reports'} icon={<BarChart3 size={18} />} label="Report" onClick={() => setActiveTab('reports')} />
+        <MobBtn active={activeTab === 'settings'} icon={<Settings size={18} />} label="Setup" onClick={() => setActiveTab('settings')} />
       </nav>
 
       {/* ======================================================== */}
