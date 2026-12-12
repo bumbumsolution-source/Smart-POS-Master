@@ -1137,13 +1137,54 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
   const totalPayable = farmers.reduce((s, f) => s + (f.balance || 0), 0);
   const totalReceivable = customers.reduce((s, c) => s + (c.balance || 0), 0);
 
- const todayAllTx = sortDesc([...allPurchases, ...allSales, ...allPayments, ...allUdhar]).filter((r) => r.date === todayStr);
+ const todayAllTx = sortDesc([...allPurchases, ...allSales, ...allPayments, ...allUdhar, ...allExpenses]).filter((r) => r.date === todayStr);
   const filteredTodayTx = todayAllTx.filter((r) => {
     if (todayTxFilter === 'paid') return r.paymentStatus === 'paid' || r.entryType === 'Payment';
-    if (todayTxFilter === 'udhar') return (r.entryType === 'Sale' || r.entryType === 'ProductSale') && r.paymentStatus !== 'paid' || r.entryType === 'Udhar';
+    if (todayTxFilter === 'udhar') return ((r.entryType === 'Sale' || r.entryType === 'ProductSale') && r.paymentStatus !== 'paid') || r.entryType === 'Udhar';
     if (todayTxFilter === 'buy') return r.entryType === 'Purchase';
+    if (todayTxFilter === 'expense') return r.entryType === 'Expense';
     return true;
   });
+
+  const getDailyClosingStats = (targetDate: string) => {
+    const dayPurchases = allPurchases.filter((p) => p.date === targetDate);
+    const daySales = allSales.filter((s) => s.date === targetDate);
+    const dayPayments = allPayments.filter((p) => p.date === targetDate);
+    const dayExpenses = allExpenses.filter((e) => e.date === targetDate);
+
+    const buyAM = dayPurchases.filter((p) => p.shift === 'Morning').reduce((s, x) => s + (x.liters || 0), 0);
+    const buyPM = dayPurchases.filter((p) => p.shift === 'Evening').reduce((s, x) => s + (x.liters || 0), 0);
+    const buyLiters = buyAM + buyPM;
+    const buyAmt = dayPurchases.reduce((s, x) => s + (x.amount || 0), 0);
+
+    const saleMilkAM = daySales.filter((s) => s.entryType === 'Sale' && s.shift === 'Morning').reduce((sum, x) => sum + (x.liters || 0), 0);
+    const saleMilkPM = daySales.filter((s) => s.entryType === 'Sale' && s.shift === 'Evening').reduce((sum, x) => sum + (x.liters || 0), 0);
+    const saleLiters = saleMilkAM + saleMilkPM;
+    const milkLeftLiters = Number((buyLiters - saleLiters).toFixed(2));
+
+    const totalSalesValue = daySales.reduce((s, x) => s + (x.amount || 0), 0);
+    const paidSalesAmt = daySales.filter((s) => s.paymentStatus === 'paid').reduce((s, x) => s + (x.amount || 0), 0);
+    const udharSalesAmt = totalSalesValue - paidSalesAmt;
+    const custJamaAmt = dayPayments.filter((p) => p.personType === 'customer').reduce((s, x) => s + (x.amount || 0), 0);
+    const farmerPaidAmt = dayPayments.filter((p) => p.personType === 'farmer').reduce((s, x) => s + (x.amount || 0), 0);
+    const expensesAmt = dayExpenses.reduce((s, x) => s + (x.amount || 0), 0);
+
+    const totalCashIn = paidSalesAmt + custJamaAmt;
+    const totalCashOut = farmerPaidAmt + expensesAmt;
+    const netGallaCash = totalCashIn - totalCashOut;
+    const netProfit = totalSalesValue - buyAmt - expensesAmt;
+
+    return {
+      buyAM, buyPM, buyLiters, buyAmt,
+      saleMilkAM, saleMilkPM, saleLiters, milkLeftLiters,
+      totalSalesValue, paidSalesAmt, udharSalesAmt, custJamaAmt,
+      farmerPaidAmt, expensesAmt, totalCashIn, totalCashOut,
+      netGallaCash, netProfit, dayExpenses
+    };
+  };
+
+  const todayClosing = getDailyClosingStats(todayStr);
+  const gallaStats = getDailyClosingStats(gallaDate);
   // Route Computations
   const sortedCustomersByRoute = [...customers].sort((a, b) => {
     const orderA = Number(a.routeOrder) || 9999;
