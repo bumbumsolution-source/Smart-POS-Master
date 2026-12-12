@@ -1300,6 +1300,8 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                 ? 'Daily Delivery Route'
                 : activeTab === 'udhar'
                 ? 'Udhar Khata (Credit Ledger)'
+                : activeTab === 'products'
+                ? 'Paneer, Khoya & Dairy Products'
                 : activeTab === 'farmers'
                 ? 'Farmers Passbook'
                 : activeTab === 'customers'
