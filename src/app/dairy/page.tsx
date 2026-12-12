@@ -41,14 +41,14 @@ export default function MilkDairySaaS() {
   const [authPassword, setAuthPassword] = useState('');
 
   // --- UI STATES ---
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'route' | 'farmers' | 'customers' | 'reports' | 'settings'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'route' | 'udhar' | 'farmers' | 'customers' | 'reports' | 'settings'>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [shift, setShift] = useState<'Morning' | 'Evening'>(new Date().getHours() < 14 ? 'Morning' : 'Evening');
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   // --- MODAL STATES ---
   const [modal, setModal] = useState<
-    null | 'buy' | 'sell' | 'add_farmer' | 'add_customer' | 'edit_person' | 'profile' | 'payment' | 'confirm_delete' | 'confirm_deliver_all'
+    null | 'buy' | 'sell' | 'add_farmer' | 'add_customer' | 'edit_person' | 'profile' | 'payment' | 'udhar_add' | 'confirm_delete' | 'confirm_deliver_all'
   >(null);
   const [returnToProfile, setReturnToProfile] = useState(false);
 
