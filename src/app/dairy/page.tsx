@@ -84,11 +84,18 @@ export default function MilkDairySaaS() {
   const [productPayStatus, setProductPayStatus] = useState<'paid' | 'udhar'>('paid');
   const [productPayMode, setProductPayMode] = useState<'Cash' | 'UPI'>('Cash');
   const [walkinInfo, setWalkinInfo] = useState({ name: '', phone: '' });
-  const [todayTxFilter, setTodayTxFilter] = useState<'all' | 'paid' | 'udhar' | 'buy'>('all');
+  const [todayTxFilter, setTodayTxFilter] = useState<'all' | 'paid' | 'udhar' | 'buy' | 'expense'>('all');
   const [editTx, setEditTx] = useState<any>(null);
   const [editTxForm, setEditTxForm] = useState({
     personId: '', personName: '', personPhone: '', liters: '', rate: '', amount: '',
     note: '', paymentStatus: 'paid' as 'paid' | 'udhar', paymentMode: 'Cash'
+  });
+
+  // --- EXPENSES & GALLA CLOSING STATES ---
+  const [allExpenses, setAllExpenses] = useState<any[]>([]);
+  const [gallaDate, setGallaDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [expenseForm, setExpenseForm] = useState({
+    title: '', category: 'Petrol / Transport', amount: '', mode: 'Cash', note: ''
   });
 
   // --- ROUTE & SEARCH & FILTER STATES ---
