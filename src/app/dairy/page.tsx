@@ -154,13 +154,16 @@ export default function MilkDairySaaS() {
        const u7 = onSnapshot(query(collection(db, 'dairy_route_skips'), where('shopId', '==', uid)), (s) =>
           setRouteSkips(s.docs.map((d) => ({ id: d.id, ...d.data() })))
         );
-        const u8 = onSnapshot(query(collection(db, 'dairy_udhar'), where('shopId', '==', uid)), (s) =>
+       const u8 = onSnapshot(query(collection(db, 'dairy_udhar'), where('shopId', '==', uid)), (s) =>
           setAllUdhar(s.docs.map((d) => ({ id: d.id, ...d.data() })))
         );
+        const u9 = onSnapshot(query(collection(db, 'dairy_products'), where('shopId', '==', uid)), (s) =>
+          setAllProducts(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
 
-        return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); };
+        return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); };
       } else {
-        setFarmers([]); setCustomers([]); setAllPurchases([]); setAllSales([]); setAllPayments([]); setAllUdhar([]); setRouteSkips([]);
+        setFarmers([]); setCustomers([]); setAllPurchases([]); setAllSales([]); setAllPayments([]); setAllUdhar([]); setAllProducts([]); setRouteSkips([]);
       }
     });
     return () => unsubAuth();
