@@ -1,354 +1,1683 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { 
-  Droplets, Users, LayoutDashboard, Receipt, Wallet, 
-  Settings, Menu, X, Plus, Search, Trash2, Calendar, 
-  Sun, Moon, LogIn, Save, UserPlus, TrendingUp, ShoppingCart, History, Phone, Printer, MapPin, ChevronRight, ArrowDownLeft, ArrowUpRight
+import {
+  Droplets, Users, LayoutDashboard, Wallet, Settings, Menu, X, Plus,
+  Search, Trash2, Calendar, Sun, Moon, LogIn, Save, UserPlus, TrendingUp,
+  ShoppingCart, History, Phone, Printer, MapPin, ChevronRight, ArrowDownLeft,
+  ArrowUpRight, Edit3, CheckCircle2, AlertCircle, Download, QrCode,
+  IndianRupee, Share2, ShieldAlert, ArrowLeft, BarChart3
 } from 'lucide-react';
 
 // --- FIREBASE ---
-import { auth, db } from '@/lib/firebase'; 
-import { signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, setDoc, writeBatch, serverTimestamp, orderBy } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+import {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  onAuthStateChanged,
+  signOut
+} from 'firebase/auth';
+import {
+  collection,
+  query,
+  where,
+  onSnapshot,
+  addDoc,
+  updateDoc,
+  doc,
+  setDoc,
+  writeBatch,
+  serverTimestamp
+} from 'firebase/firestore';
 
-export default function MilkDairyUltimateSaaS() {
+export default function MilkDairySaaS() {
+  // --- AUTH STATES ---
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  
-  // UI & App States
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+
+  // --- UI STATES ---
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'farmers' | 'customers' | 'reports' | 'settings'>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [shift, setShift] = useState<'Morning' | 'Evening'>(new Date().getHours() < 14 ? 'Morning' : 'Evening');
-  const [showModal, setShowModal] = useState<null | 'buy' | 'sell' | 'profile'>(null);
-  
-  // Dairy Branding & Data
-  const [dairySettings, setDairySettings] = useState<any>({ name: 'My Dairy', address: '', phone: '', fatRate: 6.5, saleRate: 50 });
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+
+  // --- MODAL STATES ---
+  const [modal, setModal] = useState<null | 'buy' | 'sell' | 'add_farmer' | 'add_customer' | 'edit_person' | 'profile' | 'payment' | 'confirm_delete'>(null);
+
+  // --- DAIRY CONFIG & DATA ---
+  const [dairySettings, setDairySettings] = useState<any>({
+    name: 'My Digital Dairy',
+    phone: '',
+    address: '',
+    upiId: '',
+    fatRate: 6.5,
+    saleRate: 55,
+    paperSize: '80mm',
+    validUpto: null
+  });
+
   const [farmers, setFarmers] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [allPurchases, setAllPurchases] = useState<any[]>([]);
   const [allSales, setAllSales] = useState<any[]>([]);
+  const [allPayments, setAllPayments] = useState<any[]>([]);
 
-  // Form States
-  const [activePerson, setActivePerson] = useState<any>(null);
-  const [milkForm, setMilkForm] = useState({ liters: '', fat: '', rate: '', note: '' });
-  const [searchQuery, setSearchQuery] = useState('');
-  const [historyData, setHistoryData] = useState<any[]>([]);
+  // --- SEARCH & FILTER STATES ---
+  const [listSearch, setListSearch] = useState('');
+  const [reportFilter, setReportFilter] = useState<'today' | 'yesterday' | 'month' | 'custom'>('today');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
 
-  // 1. Firebase Sync
+  // --- FORM STATES ---
+  const [selectedPerson, setSelectedPerson] = useState<any>(null);
+  const [personSearch, setPersonSearch] = useState('');
+  const [milkForm, setMilkForm] = useState({ liters: '', fat: '', snf: '', rate: '', note: '' });
+  const [personForm, setPersonForm] = useState({ name: '', code: '', phone: '', address: '', customRate: '' });
+  const [paymentForm, setPaymentForm] = useState({ amount: '', mode: 'Cash', note: '' });
+
+  // --- PROFILE & DELETE STATES ---
+  const [profilePerson, setProfilePerson] = useState<any>(null); // { ...person, type: 'farmer' | 'customer' }
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
+
+  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  // ==========================================
+  // 1. FIREBASE REAL-TIME SYNC (Isolated Dairy Collections)
+  // ==========================================
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setLoading(false);
+
       if (u) {
         const uid = u.uid;
-        onSnapshot(doc(db, 'dairy_configs', uid), (s) => s.exists() && setDairySettings(s.data()));
-        onSnapshot(query(collection(db, 'dairy_farmers'), where('shopId', '==', uid)), (s) => setFarmers(s.docs.map(d => ({ id: d.id, ...d.data() }))));
-        onSnapshot(query(collection(db, 'dairy_customers'), where('shopId', '==', uid)), (s) => setCustomers(s.docs.map(d => ({ id: d.id, ...d.data() }))));
-        onSnapshot(query(collection(db, 'dairy_records'), where('shopId', '==', uid)), (s) => setAllPurchases(s.docs.map(d => ({ id: d.id, ...d.data() }))));
-        onSnapshot(query(collection(db, 'dairy_sales'), where('shopId', '==', uid)), (s) => setAllSales(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+        const u1 = onSnapshot(doc(db, 'dairy_configs', uid), (s) => {
+          if (s.exists()) setDairySettings((prev: any) => ({ ...prev, ...s.data() }));
+        });
+        const u2 = onSnapshot(query(collection(db, 'dairy_farmers'), where('shopId', '==', uid)), (s) =>
+          setFarmers(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
+        const u3 = onSnapshot(query(collection(db, 'dairy_customers'), where('shopId', '==', uid)), (s) =>
+          setCustomers(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
+        const u4 = onSnapshot(query(collection(db, 'dairy_records'), where('shopId', '==', uid)), (s) =>
+          setAllPurchases(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
+        const u5 = onSnapshot(query(collection(db, 'dairy_sales'), where('shopId', '==', uid)), (s) =>
+          setAllSales(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
+        const u6 = onSnapshot(query(collection(db, 'dairy_payments'), where('shopId', '==', uid)), (s) =>
+          setAllPayments(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
+
+        return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
+      } else {
+        setFarmers([]); setCustomers([]); setAllPurchases([]); setAllSales([]); setAllPayments([]);
       }
     });
-    return () => unsub();
+    return () => unsubAuth();
   }, []);
 
-  // 2. Open Profile with History
-  const openProfile = (person: any, type: 'farmer' | 'customer') => {
-    setActivePerson({ ...person, type });
-    const col = type === 'farmer' ? 'dairy_records' : 'dairy_sales';
-    const q = query(collection(db, col), where('personId', '==', person.id), orderBy('timestamp', 'desc'));
-    onSnapshot(q, (s) => setHistoryData(s.docs.map(d => ({ id: d.id, ...d.data() }))));
-    setShowModal('profile');
+  // Keep profilePerson synced with live balance updates
+  useEffect(() => {
+    if (!profilePerson) return;
+    const list = profilePerson.type === 'farmer' ? farmers : customers;
+    const updated = list.find((p) => p.id === profilePerson.id);
+    if (updated) setProfilePerson({ ...updated, type: profilePerson.type });
+  }, [farmers, customers]);
+
+  // ==========================================
+  // 2. AUTHENTICATION HANDLER
+  // ==========================================
+  const handleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (authMode === 'login') {
+        await signInWithEmailAndPassword(auth, authEmail, authPassword);
+        showToast('सफलतापूर्वक लॉगिन हो गया!');
+      } else if (authMode === 'signup') {
+        const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+        const trialEnd = new Date();
+        trialEnd.setMonth(trialEnd.getMonth() + 2);
+        await setDoc(doc(db, 'dairy_configs', cred.user.uid), {
+          shopId: cred.user.uid,
+          name: 'My New Dairy',
+          phone: '',
+          address: '',
+          upiId: '',
+          fatRate: 6.5,
+          saleRate: 55,
+          paperSize: '80mm',
+          validUpto: trialEnd.toISOString()
+        });
+        showToast('बधाई हो! आपकी डेयरी रजिस्टर हो गई (2 महीने का Free Trial)।');
+      } else {
+        await sendPasswordResetEmail(auth, authEmail);
+        showToast('पासवर्ड रीसेट लिंक आपके ईमेल पर भेज दिया गया है।');
+        setAuthMode('login');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Authentication failed', 'error');
+    }
   };
 
-  // 3. Print Bill Helper
-  const printBill = (record: any, type: string) => {
-    const p = window.open('', '_blank', 'width=350,height=600');
-    if (!p) return;
-    p.document.write(`
-      <html><body style="font-family:monospace;width:75mm;padding:10px;" onload="window.print();window.close();">
-        <center><b style="font-size:16px;">${dairySettings.name}</b><br>${dairySettings.address}<br>Mob: ${dairySettings.phone}</center>
-        <hr><b>${type.toUpperCase()} RECEIPT</b><br>
-        Date: ${record.date} | Shift: ${record.shift}<br>
-        Name: ${record.personName}<br><hr>
-        Qty: ${record.liters} Ltr<br>
-        Rate: ₹${record.rate} ${record.fat ? `(Fat:${record.fat}%)` : ''}<br>
-        <b style="font-size:14px;">TOTAL AMOUNT: ₹${record.amount}</b><hr>
-        <center>Thank You! Visit Again.</center>
-      </body></html>
-    `);
+  // ==========================================
+  // 3. FARMER & CUSTOMER CRUD HANDLERS
+  // ==========================================
+  const openAddPersonModal = (type: 'farmer' | 'customer') => {
+    setPersonForm({ name: '', code: '', phone: '', address: '', customRate: '' });
+    setModal(type === 'farmer' ? 'add_farmer' : 'add_customer');
   };
 
-  // 4. Save Entry (Buy/Sell)
-  const saveEntry = async (type: 'buy' | 'sell') => {
-    if (!activePerson || !milkForm.liters) return alert("कृपया सब भरें!");
-    const rate = type === 'buy' ? (parseFloat(milkForm.fat) * dairySettings.fatRate) : (parseFloat(milkForm.rate) || dairySettings.saleRate);
-    const amount = rate * parseFloat(milkForm.liters);
+  const handleSaveNewPerson = async (e: React.FormEvent, type: 'farmer' | 'customer') => {
+    e.preventDefault();
+    if (!user || !personForm.name.trim()) return showToast('कृपया नाम दर्ज करें!', 'error');
+
+    try {
+      const colName = type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
+      await addDoc(collection(db, colName), {
+        shopId: user.uid,
+        name: personForm.name.trim(),
+        code: personForm.code.trim() || String(Math.floor(100 + Math.random() * 900)),
+        phone: personForm.phone.trim(),
+        address: personForm.address.trim(),
+        customRate: Number(personForm.customRate) || 0,
+        balance: 0,
+        totalMilk: 0,
+        createdAtMs: Date.now()
+      });
+      showToast(type === 'farmer' ? 'नया किसान जुड़ गया!' : 'नया ग्राहक जुड़ गया!');
+      setModal(null);
+    } catch (err: any) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
+
+  const handleUpdatePerson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profilePerson || !personForm.name.trim()) return showToast('नाम खाली नहीं हो सकता!', 'error');
+    try {
+      const colName = profilePerson.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
+      await updateDoc(doc(db, colName, profilePerson.id), {
+        name: personForm.name.trim(),
+        code: personForm.code.trim(),
+        phone: personForm.phone.trim(),
+        address: personForm.address.trim(),
+        customRate: Number(personForm.customRate) || 0
+      });
+      showToast('प्रोफाइल अपडेट हो गई!');
+      setModal('profile');
+    } catch (err: any) {
+      showToast('Update failed: ' + err.message, 'error');
+    }
+  };
+
+  // ==========================================
+  // 4. MILK ENTRY (BUY / SELL) & PAYMENT HANDLERS
+  // ==========================================
+  const openMilkModal = (type: 'buy' | 'sell', preselected: any = null) => {
+    setSelectedPerson(preselected);
+    setPersonSearch(preselected ? preselected.name : '');
+    setMilkForm({
+      liters: '',
+      fat: '',
+      snf: '',
+      rate: type === 'sell' ? String(preselected?.customRate || dairySettings.saleRate || 55) : '',
+      note: ''
+    });
+    setModal(type);
+  };
+
+  const handleSaveMilkEntry = async (type: 'buy' | 'sell', shouldPrint: boolean) => {
+    if (!user) return;
+    if (!selectedPerson) return showToast(type === 'buy' ? 'कृपया किसान चुनें!' : 'कृपया ग्राहक चुनें!', 'error');
+    const liters = parseFloat(milkForm.liters);
+    if (!liters || liters <= 0) return showToast('सही दूध की मात्रा (Liters) डालें!', 'error');
+
+    let rate = 0;
+    let fat = 0;
+    if (type === 'buy') {
+      fat = parseFloat(milkForm.fat);
+      if (!fat || fat <= 0) return showToast('कृपया Fat % दर्ज करें!', 'error');
+      rate = fat * (Number(dairySettings.fatRate) || 6.5);
+    } else {
+      rate = parseFloat(milkForm.rate) || Number(dairySettings.saleRate) || 55;
+    }
+
+    const amount = Number((liters * rate).toFixed(2));
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    const recordData: any = {
+      shopId: user.uid,
+      personId: selectedPerson.id,
+      personName: selectedPerson.name,
+      personPhone: selectedPerson.phone || '',
+      date: todayStr,
+      shift,
+      liters,
+      fat,
+      snf: Number(milkForm.snf) || 0,
+      rate: Number(rate.toFixed(2)),
+      amount,
+      note: milkForm.note.trim(),
+      entryType: type === 'buy' ? 'Purchase' : 'Sale',
+      createdAtMs: Date.now(),
+      timestamp: serverTimestamp()
+    };
 
     try {
       const batch = writeBatch(db);
       const colName = type === 'buy' ? 'dairy_records' : 'dairy_sales';
-      const recordRef = doc(collection(db, colName));
-      const recordData = {
-        shopId: user.uid, personId: activePerson.id, personName: activePerson.name,
-        date: new Date().toISOString().split('T')[0], shift, liters: Number(milkForm.liters),
-        fat: type === 'buy' ? Number(milkForm.fat) : 0, rate: Number(rate.toFixed(2)),
-        amount: Number(amount.toFixed(2)), timestamp: serverTimestamp()
-      };
-      batch.set(recordRef, recordData);
+      batch.set(doc(collection(db, colName)), recordData);
+
       const userCol = type === 'buy' ? 'dairy_farmers' : 'dairy_customers';
-      const userRef = doc(db, userCol, activePerson.id);
-      batch.update(userRef, { balance: (activePerson.balance || 0) + amount });
+      batch.update(doc(db, userCol, selectedPerson.id), {
+        balance: Number(((selectedPerson.balance || 0) + amount).toFixed(2)),
+        totalMilk: Number(((selectedPerson.totalMilk || 0) + liters).toFixed(2))
+      });
+
       await batch.commit();
-      alert("Entry Saved!");
-      if (confirm("Print Bill?")) printBill(recordData, type === 'buy' ? 'Purchase':'Sale');
-      setShowModal(null); setMilkForm({ liters: '', fat: '', rate: '', note: '' }); setActivePerson(null); setSearchQuery('');
-    } catch (e) { alert("Error Saving!"); }
+      showToast(type === 'buy' ? 'दूध खरीद एंट्री सेव हो गई!' : 'दूध बिक्री एंट्री सेव हो गई!');
+      if (shouldPrint) printReceipt(recordData, type === 'buy' ? 'Purchase' : 'Sale');
+
+      if (profilePerson && profilePerson.id === selectedPerson.id) {
+        setModal('profile');
+      } else {
+        setModal(null);
+      }
+      setSelectedPerson(null);
+      setPersonSearch('');
+    } catch (err: any) {
+      showToast('Save failed: ' + err.message, 'error');
+    }
   };
 
-  if (loading) return <div className="h-screen flex items-center justify-center bg-slate-900 text-white font-bold animate-pulse">DAIRY SaaS LOADING...</div>;
+  const handleSavePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !profilePerson) return;
+    const amt = parseFloat(paymentForm.amount);
+    if (!amt || amt <= 0) return showToast('सही राशि दर्ज करें!', 'error');
 
-  return (
-    <div className="flex flex-col md:flex-row h-screen bg-slate-50 overflow-hidden text-slate-900">
-      
-      {/* SIDEBAR */}
-      <div className={`${isSidebarOpen ? 'w-64' : 'w-20'} hidden md:flex bg-[#0f172a] text-white flex-col transition-all duration-300`}>
-        <div className="p-4 flex items-center gap-3 h-16 border-b border-slate-800 font-black"><Droplets className="text-blue-400"/> {isSidebarOpen && "DAIRY PRO"}</div>
-        <nav className="flex-1 py-4">
-          <SideTab active={activeTab==='dashboard'} icon={<LayoutDashboard/>} label="Dashboard" onClick={()=>setActiveTab('dashboard')} open={isSidebarOpen} />
-          <SideTab active={activeTab==='farmers'} icon={<Users/>} label="Farmers (Buy)" onClick={()=>setActiveTab('farmers')} open={isSidebarOpen} />
-          <SideTab active={activeTab==='customers'} icon={<ShoppingCart/>} label="Customers (Sell)" onClick={()=>setActiveTab('customers')} open={isSidebarOpen} />
-          <SideTab active={activeTab==='settings'} icon={<Settings/>} label="Settings" onClick={()=>setActiveTab('settings')} open={isSidebarOpen} />
-        </nav>
-        <button onClick={()=>signOut(auth)} className="p-4 text-red-400 border-t border-slate-800 flex items-center gap-3 font-bold"><LogIn className="rotate-180" /> {isSidebarOpen && "Logout"}</button>
+    const payData = {
+      shopId: user.uid,
+      personId: profilePerson.id,
+      personName: profilePerson.name,
+      personType: profilePerson.type, // 'farmer' or 'customer'
+      date: new Date().toISOString().split('T')[0],
+      amount: Number(amt.toFixed(2)),
+      mode: paymentForm.mode,
+      note: paymentForm.note.trim(),
+      entryType: 'Payment',
+      createdAtMs: Date.now(),
+      timestamp: serverTimestamp()
+    };
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(collection(db, 'dairy_payments')), payData);
+
+      const userCol = profilePerson.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
+      const newBalance = Number(((profilePerson.balance || 0) - amt).toFixed(2));
+      batch.update(doc(db, userCol, profilePerson.id), { balance: newBalance });
+
+      await batch.commit();
+      showToast(profilePerson.type === 'farmer' ? 'किसान को पेमेंट दर्ज हो गया!' : 'ग्राहक से पैसे जमा हो गए!');
+      setPaymentForm({ amount: '', mode: 'Cash', note: '' });
+      setModal('profile');
+    } catch (err: any) {
+      showToast('Payment failed: ' + err.message, 'error');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      const batch = writeBatch(db);
+      if (deleteTarget.kind === 'record') {
+        const rec = deleteTarget.item;
+        const colName = rec.entryType === 'Purchase' ? 'dairy_records' : rec.entryType === 'Sale' ? 'dairy_sales' : 'dairy_payments';
+        batch.delete(doc(db, colName, rec.id));
+
+        // Reverse balance in person's account
+        const userCol = profilePerson.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
+        const diff = rec.entryType === 'Payment' ? +rec.amount : -rec.amount;
+        const milkDiff = rec.liters ? -rec.liters : 0;
+        batch.update(doc(db, userCol, profilePerson.id), {
+          balance: Number(((profilePerson.balance || 0) + diff).toFixed(2)),
+          totalMilk: Math.max(0, Number(((profilePerson.totalMilk || 0) + milkDiff).toFixed(2)))
+        });
+        await batch.commit();
+        showToast('एंट्री डिलीट और बैलेंस अपडेट हो गया!');
+        setModal('profile');
+      } else if (deleteTarget.kind === 'person') {
+        const p = deleteTarget.item;
+        const colName = p.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
+        batch.delete(doc(db, colName, p.id));
+        await batch.commit();
+        showToast('खाता डिलीट कर दिया गया!');
+        setProfilePerson(null);
+        setModal(null);
+      }
+    } catch (err: any) {
+      showToast('Delete failed: ' + err.message, 'error');
+    }
+    setDeleteTarget(null);
+  };
+
+  // ==========================================
+  // 5. PRINTING & WHATSAPP & CSV EXPORT
+  // ==========================================
+  const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment') => {
+    const win = window.open('', '_blank', 'width=400,height=650');
+    if (!win) return showToast('कृपया ब्राउज़र में Pop-up Allow करें!', 'error');
+
+    const widthCss = dairySettings.paperSize === '58mm' ? '48mm' : '72mm';
+    const upiUri = dairySettings.upiId
+      ? `upi://pay?pa=${dairySettings.upiId}&pn=${encodeURIComponent(dairySettings.name)}&am=${Number(record.amount).toFixed(2)}&cu=INR`
+      : '';
+    const qrUrl = upiUri ? `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(upiUri)}` : '';
+
+    win.document.write(`
+      <html>
+        <head>
+          <style>
+            @page { margin: 0; }
+            body { font-family: monospace; width: ${widthCss}; margin: 0 auto; padding: 8px; font-size: 12px; color: #000; }
+            .center { text-align: center; }
+            .line { border-top: 1px dashed #000; margin: 6px 0; }
+            .row { display: flex; justify-content: space-between; margin: 3px 0; }
+            .bold { font-weight: bold; }
+          </style>
+        </head>
+        <body onload="setTimeout(()=>{ window.print(); window.close(); }, 600);">
+          <div class="center">
+            <div style="font-size:16px;font-weight:bold;text-transform:uppercase;">${dairySettings.name}</div>
+            ${dairySettings.address ? `<div>${dairySettings.address}</div>` : ''}
+            ${dairySettings.phone ? `<div>Mob: ${dairySettings.phone}</div>` : ''}
+          </div>
+          <div class="line"></div>
+          <div class="center bold">${type === 'Purchase' ? 'MILK PURCHASE SLIP' : type === 'Sale' ? 'MILK SALE BILL' : 'PAYMENT RECEIPT'}</div>
+          <div class="line"></div>
+          <div>Date: ${record.date} ${record.shift ? `| ${record.shift}` : ''}</div>
+          <div>Name: ${record.personName}</div>
+          <div class="line"></div>
+          ${type !== 'Payment' ? `
+            <div class="row"><span>Quantity:</span><span class="bold">${record.liters} Ltr</span></div>
+            ${record.fat ? `<div class="row"><span>Fat %:</span><span>${record.fat}%</span></div>` : ''}
+            ${record.snf ? `<div class="row"><span>SNF %:</span><span>${record.snf}%</span></div>` : ''}
+            <div class="row"><span>Rate:</span><span>Rs. ${record.rate}/L</span></div>
+          ` : `
+            <div class="row"><span>Mode:</span><span>${record.mode}</span></div>
+            ${record.note ? `<div class="row"><span>Note:</span><span>${record.note}</span></div>` : ''}
+          `}
+          <div class="line"></div>
+          <div class="row" style="font-size:15px;font-weight:bold;">
+            <span>TOTAL:</span><span>Rs. ${record.amount}</span>
+          </div>
+          ${type === 'Sale' && qrUrl ? `
+            <div class="line"></div>
+            <div class="center">
+              <div style="font-size:10px;">Scan to Pay UPI</div>
+              <img src="${qrUrl}" style="width:110px;height:110px;margin:4px 0;" />
+              <div style="font-size:10px;">${dairySettings.upiId}</div>
+            </div>
+          ` : ''}
+          <div class="line"></div>
+          <div class="center" style="margin-top:8px;">Thank You! Visit Again.</div>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  const printFullStatement = (person: any, historyList: any[]) => {
+    const win = window.open('', '_blank', 'width=600,height=800');
+    if (!win) return showToast('कृपया Pop-up Allow करें!', 'error');
+
+    const rowsHtml = historyList.map((r) => `
+      <tr>
+        <td>${r.date} (${r.shift || '-'})</td>
+        <td>${r.entryType === 'Payment' ? `Payment (${r.mode})` : `${r.entryType} - ${r.liters}L ${r.fat ? `@ ${r.fat}%` : ''}`}</td>
+        <td>${r.rate ? `Rs.${r.rate}` : '-'}</td>
+        <td style="text-align:right;font-weight:bold;">${r.entryType === 'Payment' ? `- Rs.${r.amount}` : `Rs.${r.amount}`}</td>
+      </tr>
+    `).join('');
+
+    win.document.write(`
+      <html>
+        <head>
+          <style>
+            body { font-family: sans-serif; padding: 20px; color: #111; }
+            h2 { margin: 0; text-transform: uppercase; }
+            table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+            th, td { border-bottom: 1px solid #ddd; padding: 8px 4px; text-align: left; }
+            th { background: #f3f4f6; }
+          </style>
+        </head>
+        <body onload="setTimeout(()=>{ window.print(); window.close(); }, 500);">
+          <h2>${dairySettings.name}</h2>
+          <div>${dairySettings.address || ''} | Mob: ${dairySettings.phone || ''}</div>
+          <hr/>
+          <h3>${person.type === 'farmer' ? 'Farmer Passbook' : 'Customer Statement'}: ${person.name}</h3>
+          <div>Phone: ${person.phone || 'N/A'} | Code: ${person.code || '-'}</div>
+          <div style="font-size:16px;font-weight:bold;margin-top:8px;">Current Balance: Rs. ${(person.balance || 0).toFixed(2)}</div>
+          <table>
+            <thead><tr><th>Date & Shift</th><th>Details</th><th>Rate</th><th style="text-align:right;">Amount</th></tr></thead>
+            <tbody>${rowsHtml || '<tr><td colspan="4">No records</td></tr>'}</tbody>
+          </table>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  const shareOnWhatsApp = (person: any, historyList: any[]) => {
+    const phone = String(person.phone || '').replace(/\D/g, '');
+    const latest = historyList.slice(0, 5).map((r) =>
+      r.entryType === 'Payment'
+        ? `• ${r.date}: Paid/Recd ₹${r.amount} (${r.mode})`
+        : `• ${r.date} (${r.shift}): ${r.liters}L @ ₹${r.rate} = ₹${r.amount}`
+    ).join('\n');
+
+    const msg = encodeURIComponent(
+      `*${dairySettings.name}*\n` +
+      `Namaste *${person.name}*,\n` +
+      `Aapka Current Balance: *₹${(person.balance || 0).toFixed(2)}*\n\n` +
+      `*Recent Entries:*\n${latest || 'No recent entries'}`
+    );
+    window.open(phone.length >= 10 ? `https://wa.me/91${phone.slice(-10)}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
+  };
+
+  const exportReportCSV = (data: any[]) => {
+    if (data.length === 0) return showToast('Export करने के लिए कोई डेटा नहीं है!', 'error');
+    const headers = ['Date', 'Shift', 'Type', 'Name', 'Liters', 'Fat%', 'Rate', 'Amount'];
+    const rows = data.map((r) => [
+      r.date, r.shift || '-', r.entryType, `"${r.personName}"`, r.liters || 0, r.fat || 0, r.rate || 0, r.amount || 0
+    ].join(','));
+    const csv = 'data:text/csv;charset=utf-8,' + headers.join(',') + '\n' + rows.join('\n');
+    const link = document.createElement('a');
+    link.href = encodeURI(csv);
+    link.download = `dairy_report_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast('Excel/CSV रिपोर्ट डाउनलोड हो गई!');
+  };
+
+  // ==========================================
+  // 6. COMPUTED DATA & FILTERS
+  // ==========================================
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const sortDesc = (arr: any[]) =>
+    [...arr].sort((a, b) => (b.createdAtMs || b.timestamp?.toMillis?.() || 0) - (a.createdAtMs || a.timestamp?.toMillis?.() || 0));
+
+  const todayBuyLiters = allPurchases.filter((p) => p.date === todayStr).reduce((s, x) => s + (x.liters || 0), 0);
+  const todayBuyAmt = allPurchases.filter((p) => p.date === todayStr).reduce((s, x) => s + (x.amount || 0), 0);
+  const todaySaleLiters = allSales.filter((p) => p.date === todayStr).reduce((s, x) => s + (x.liters || 0), 0);
+  const todaySaleAmt = allSales.filter((p) => p.date === todayStr).reduce((s, x) => s + (x.amount || 0), 0);
+
+  const totalPayable = farmers.reduce((s, f) => s + (f.balance || 0), 0);
+  const totalReceivable = customers.reduce((s, c) => s + (c.balance || 0), 0);
+
+  const recentFeed = sortDesc([...allPurchases, ...allSales, ...allPayments]).slice(0, 15);
+
+  const getPersonHistory = (person: any) => {
+    if (!person) return [];
+    const milkList = person.type === 'farmer'
+      ? allPurchases.filter((r) => r.personId === person.id)
+      : allSales.filter((r) => r.personId === person.id);
+    const payList = allPayments.filter((p) => p.personId === person.id);
+    return sortDesc([...milkList, ...payList]);
+  };
+
+  const getFilteredReportData = () => {
+    const today = new Date();
+    const yest = new Date(); yest.setDate(today.getDate() - 1);
+    const yestStr = yest.toISOString().split('T')[0];
+    const monthPrefix = todayStr.slice(0, 7);
+
+    const combined = sortDesc([...allPurchases, ...allSales]);
+    return combined.filter((r) => {
+      if (reportFilter === 'today') return r.date === todayStr;
+      if (reportFilter === 'yesterday') return r.date === yestStr;
+      if (reportFilter === 'month') return (r.date || '').startsWith(monthPrefix);
+      if (reportFilter === 'custom') {
+        if (customStart && r.date < customStart) return false;
+        if (customEnd && r.date > customEnd) return false;
+        return true;
+      }
+      return true;
+    });
+  };
+
+  const reportData = getFilteredReportData();
+  const profileHistory = getPersonHistory(profilePerson);
+
+  // --- LOADING SCREEN ---
+  if (loading) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center bg-slate-900 text-white font-sans">
+        <Droplets size={48} className="text-blue-400 animate-bounce mb-3" />
+        <p className="font-black tracking-widest text-sm uppercase">Loading Dairy SaaS...</p>
       </div>
+    );
+  }
 
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* HEADER */}
-        <header className="h-16 bg-white border-b flex items-center justify-between px-6 shadow-sm z-20">
-           <div className="flex items-center gap-4">
-              <button onClick={()=>setIsSidebarOpen(!isSidebarOpen)} className="hidden md:block p-2 hover:bg-slate-100 rounded-lg text-slate-600"><Menu size={20}/></button>
-              <h1 className="font-black text-slate-800 uppercase tracking-tighter text-sm">{dairySettings.name}</h1>
-           </div>
-           <div className="flex bg-slate-100 p-1 rounded-xl">
-             <button onClick={()=>setShift('Morning')} className={`px-4 py-1.5 rounded-lg text-[10px] font-black transition-all ${shift==='Morning'?'bg-white text-orange-500 shadow-sm':'text-slate-500'}`}>MORNING</button>
-             <button onClick={()=>setShift('Evening')} className={`px-4 py-1.5 rounded-lg text-[10px] font-black transition-all ${shift==='Evening'?'bg-white text-blue-600 shadow-sm':'text-slate-500'}`}>EVENING</button>
-           </div>
-        </header>
+  // --- AUTH SCREEN ---
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4 font-sans">
+        {toast && <ToastBanner toast={toast} />}
+        <div className="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-md border border-slate-200">
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg">
+              <Droplets size={32} />
+            </div>
+            <h1 className="text-2xl font-black text-slate-900 uppercase">Milk Dairy SaaS</h1>
+            <p className="text-xs font-bold text-slate-500 mt-1 uppercase tracking-wider">
+              {authMode === 'login' ? 'Login to Your Dairy' : authMode === 'signup' ? 'Register New Dairy (2 Months Free)' : 'Reset Password'}
+            </p>
+          </div>
 
-        {/* MAIN DASHBOARD */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-8 relative">
-           {activeTab === 'dashboard' && (
-             <div className="space-y-6">
-                <div className="flex justify-between items-center bg-white p-6 rounded-[2rem] border shadow-sm">
-                   <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Account Dashboard</p><h2 className="text-2xl font-black text-slate-800 uppercase">Hello, Boss!</h2></div>
-                   <div className="flex gap-2">
-                      <button onClick={()=>setShowModal('buy')} className="bg-blue-600 text-white px-6 py-3 rounded-2xl text-xs font-black shadow-lg shadow-blue-100 uppercase">+ BUY</button>
-                      <button onClick={()=>setShowModal('sell')} className="bg-green-600 text-white px-6 py-3 rounded-2xl text-xs font-black shadow-lg shadow-green-100 uppercase">+ SELL</button>
-                   </div>
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <Stat label="Total Buy" val={`${allPurchases.filter(p=>p.date === new Date().toISOString().split('T')[0]).reduce((a,b)=>a+b.liters,0)} L`} color="blue" />
-                  <Stat label="Total Sale" val={`${allSales.filter(p=>p.date === new Date().toISOString().split('T')[0]).reduce((a,b)=>a+b.liters,0)} L`} color="green" />
-                  <Stat label="Farmers" val={farmers.length} color="indigo" />
-                  <Stat label="Payable" val={`₹${farmers.reduce((a,b)=>a+(b.balance||0),0).toFixed(0)}`} color="red" />
-                </div>
-                <div className="bg-white p-6 rounded-[2.5rem] border shadow-sm">
-                   <h3 className="font-black text-slate-800 mb-6 flex items-center gap-2 opacity-50 uppercase tracking-widest text-[10px]"><TrendingUp size={16}/> Recent Transactions</h3>
-                   <div className="space-y-3">
-                      {[...allPurchases, ...allSales].sort((a,b)=>b.timestamp - a.timestamp).slice(0,10).map((r,i)=>(
-                         <div key={i} className="flex justify-between items-center p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                            <div className="flex items-center gap-4">
-                               <div className={`p-3 rounded-2xl ${r.fat ? 'bg-blue-100 text-blue-600':'bg-green-100 text-green-600'}`}>{r.fat ? <ArrowDownLeft size={20}/> : <ArrowUpRight size={20}/>}</div>
-                               <div><p className="font-black text-slate-800 text-sm uppercase">{r.personName}</p><p className="text-[10px] font-bold text-slate-400">{r.date} | {r.shift}</p></div>
-                            </div>
-                            <div className="text-right flex items-center gap-4">
-                               <div><p className="font-black text-slate-900">{r.liters} L</p><p className="font-bold text-xs text-green-600">₹{r.amount}</p></div>
-                               <button onClick={()=>printBill(r, r.fat ? 'Purchase':'Sale')} className="p-2 text-slate-300 hover:text-blue-600"><Printer size={18}/></button>
-                            </div>
-                         </div>
-                      ))}
-                   </div>
-                </div>
-             </div>
-           )}
-
-           {/* FARMERS LIST */}
-           {activeTab === 'farmers' && (
-             <div className="space-y-4">
-                <div className="flex justify-between items-center px-2">
-                   <h2 className="font-black text-slate-800 uppercase tracking-widest text-sm">Farmers Passbook</h2>
-                   <button onClick={()=>{
-                     const n = prompt("Farmer Name:"); const p = prompt("Phone:");
-                     if(n) addDoc(collection(db, 'dairy_farmers'), { shopId: user.uid, name: n, phone: p, balance: 0 });
-                   }} className="bg-[#0f172a] text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg">+ NEW FARMER</button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                   {farmers.map(f => (
-                     <div key={f.id} onClick={()=>openProfile(f, 'farmer')} className="bg-white p-6 rounded-[2.5rem] border shadow-sm hover:shadow-xl hover:border-blue-400 transition-all cursor-pointer flex flex-col justify-between group overflow-hidden relative">
-                        <div className="absolute top-4 right-4 text-slate-100 group-hover:text-blue-50"><ChevronRight size={48}/></div>
-                        <div><p className="text-[10px] font-black text-slate-400 uppercase mb-1">Farmer Account</p><p className="font-black text-slate-800 text-xl uppercase tracking-tighter">{f.name}</p></div>
-                        <div className="mt-8 pt-4 border-t flex justify-between items-end">
-                           <div><p className="text-[10px] font-black text-slate-400 uppercase leading-none">Balance Due</p><p className="text-2xl font-black text-red-500">₹{f.balance?.toFixed(0)}</p></div>
-                        </div>
-                     </div>
-                   ))}
-                </div>
-             </div>
-           )}
-
-           {/* CUSTOMERS LIST */}
-           {activeTab === 'customers' && (
-              <div className="space-y-4">
-                 <div className="flex justify-between items-center px-2">
-                    <h2 className="font-black text-slate-800 uppercase tracking-widest text-sm">Customer Sales Ledger</h2>
-                    <button onClick={()=>{
-                      const n = prompt("Customer Name:"); const p = prompt("Phone:");
-                      if(n) addDoc(collection(db, 'dairy_customers'), { shopId: user.uid, name: n, phone: p, balance: 0 });
-                    }} className="bg-green-600 text-white px-5 py-2.5 rounded-xl text-xs font-black shadow-lg">+ NEW CUSTOMER</button>
-                 </div>
-                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                    {customers.map(c => (
-                      <div key={c.id} onClick={()=>openProfile(c, 'customer')} className="bg-white p-6 rounded-[2.5rem] border shadow-sm hover:shadow-xl hover:border-green-400 transition-all cursor-pointer flex flex-col justify-between group overflow-hidden relative">
-                         <div className="absolute top-4 right-4 text-slate-100 group-hover:text-green-50"><ChevronRight size={48}/></div>
-                         <div><p className="text-[10px] font-black text-slate-400 uppercase mb-1">Customer Account</p><p className="font-black text-slate-800 text-xl uppercase tracking-tighter">{c.name}</p></div>
-                         <div className="mt-8 pt-4 border-t flex justify-between items-end">
-                            <div><p className="text-[10px] font-black text-slate-400 uppercase leading-none">Total Unpaid</p><p className="text-2xl font-black text-orange-600">₹{c.balance?.toFixed(0)}</p></div>
-                         </div>
-                      </div>
-                    ))}
-                 </div>
+          <form onSubmit={handleAuth} className="space-y-4">
+            <div>
+              <label className="text-xs font-bold text-slate-600 uppercase ml-1">Email Address</label>
+              <input
+                type="email"
+                required
+                placeholder="name@example.com"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                className="w-full mt-1 p-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+              />
+            </div>
+            {authMode !== 'forgot' && (
+              <div>
+                <label className="text-xs font-bold text-slate-600 uppercase ml-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  className="w-full mt-1 p-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                />
               </div>
-           )}
+            )}
+            <button
+              type="submit"
+              className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black uppercase tracking-wider shadow-lg transition-all"
+            >
+              {authMode === 'login' ? 'Login Securely' : authMode === 'signup' ? 'Create My Dairy' : 'Send Reset Link'}
+            </button>
+          </form>
 
-           {/* SETTINGS */}
-           {activeTab === 'settings' && (
-             <div className="max-w-2xl mx-auto bg-white p-8 rounded-[3rem] border shadow-xl space-y-6">
-                <h2 className="text-2xl font-black border-b pb-4 flex items-center gap-3 uppercase tracking-tighter"><Settings className="text-blue-600"/> Profile Branding</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                   <div className="space-y-4">
-                      <div><label className="text-[10px] font-black text-slate-400 uppercase ml-1">Dairy Business Name</label><input type="text" value={dairySettings.name} onChange={e=>setDairySettings({...dairySettings, name: e.target.value})} className="w-full p-4 mt-1 bg-slate-50 border-2 border-slate-100 rounded-2xl font-black text-slate-800 outline-none focus:border-blue-500 shadow-inner" /></div>
-                      <div><label className="text-[10px] font-black text-slate-400 uppercase ml-1">Business Mobile No</label><input type="text" value={dairySettings.phone} onChange={e=>setDairySettings({...dairySettings, phone: e.target.value})} className="w-full p-4 mt-1 bg-slate-50 border-2 border-slate-100 rounded-2xl font-black text-slate-800 outline-none focus:border-blue-500 shadow-inner" /></div>
-                      <div><label className="text-[10px] font-black text-slate-400 uppercase ml-1">Address/Location</label><textarea value={dairySettings.address} onChange={e=>setDairySettings({...dairySettings, address: e.target.value})} className="w-full p-4 mt-1 bg-slate-50 border-2 border-slate-100 rounded-2xl font-black text-slate-800 outline-none focus:border-blue-500 h-24" /></div>
-                   </div>
-                   <div className="space-y-4">
-                      <div className="bg-blue-50 p-6 rounded-[2rem] border-2 border-blue-100"><p className="text-[10px] font-black text-blue-400 uppercase mb-2 text-center">Purchase Fat Rate (₹)</p><input type="number" value={dairySettings.fatRate} onChange={e=>setDairySettings({...dairySettings, fatRate: Number(e.target.value)})} className="w-full bg-transparent font-black text-4xl text-blue-700 text-center outline-none" /></div>
-                      <div className="bg-green-50 p-6 rounded-[2rem] border-2 border-green-100"><p className="text-[10px] font-black text-green-400 uppercase mb-2 text-center">Standard Sale Rate (₹)</p><input type="number" value={dairySettings.saleRate} onChange={e=>setDairySettings({...dairySettings, saleRate: Number(e.target.value)})} className="w-full bg-transparent font-black text-4xl text-green-700 text-center outline-none" /></div>
-                   </div>
-                </div>
-                <button onClick={async ()=>{ await setDoc(doc(db, 'dairy_configs', user.uid), dairySettings); alert("Profile Updated!"); }} className="w-full py-5 bg-[#0f172a] text-white rounded-3xl font-black uppercase tracking-widest shadow-xl hover:bg-slate-800 transition-all">SAVE BUSINESS PROFILE</button>
-             </div>
-           )}
-        </main>
+          <div className="mt-6 flex flex-col items-center gap-2 text-xs font-bold text-slate-500">
+            {authMode === 'login' && (
+              <>
+                <button onClick={() => setAuthMode('forgot')} className="hover:text-blue-600">Forgot Password?</button>
+                <button onClick={() => setAuthMode('signup')} className="text-blue-600 hover:underline">New Dairy Owner? Register Here</button>
+              </>
+            )}
+            {authMode !== 'login' && (
+              <button onClick={() => setAuthMode('login')} className="flex items-center gap-1 text-blue-600 hover:underline">
+                <ArrowLeft size={14} /> Back to Login
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-        {/* --- MODALS (BUY / SELL) --- */}
-        {(showModal === 'buy' || showModal === 'sell') && (
-           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[100] flex items-center justify-center p-4">
-             <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in duration-300">
-                <div className={`p-6 text-white flex justify-between items-center ${showModal==='buy' ? 'bg-blue-600' : 'bg-green-600'}`}>
-                   <div><p className="text-[10px] font-black uppercase opacity-60 leading-none mb-1">New Transaction</p><h3 className="text-xl font-black uppercase tracking-tight">{showModal==='buy' ? 'Milk Purchase (Buy)':'Milk Sale (Sell)'}</h3></div>
-                   <button onClick={()=>{setShowModal(null); setMilkForm({liters:'', fat:'', rate:'', note:''}); setActivePerson(null); setSearchQuery('');}} className="p-2 bg-white/20 rounded-full hover:bg-white/40"><X/></button>
-                </div>
-                <div className="p-8 space-y-6">
-                   <div>
-                      <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-1 block">Search {showModal==='buy' ? 'Farmer':'Customer'}</label>
-                      <input type="text" placeholder="Start typing name..." className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-black text-slate-800 outline-none focus:border-blue-500 shadow-inner" 
-                        value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} />
-                      {searchQuery && !activePerson && (
-                        <div className="bg-white border-2 border-slate-100 shadow-2xl rounded-2xl mt-1 max-h-40 overflow-y-auto">
-                           {(showModal === 'buy' ? farmers : customers).filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase())).map(p => (
-                             <div key={p.id} onClick={()=>{setActivePerson(p); setSearchQuery(p.name)}} className="p-4 border-b font-black text-slate-700 active:bg-slate-50 cursor-pointer">{p.name}</div>
-                           ))}
-                        </div>
-                      )}
-                   </div>
-                   <div className="grid grid-cols-2 gap-4">
-                      <div><label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-1 block">Liters</label><input type="number" placeholder="0.0" className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-black text-slate-800 text-2xl outline-none" value={milkForm.liters} onChange={e=>setMilkForm({...milkForm, liters: e.target.value})} /></div>
-                      <div><label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-1 block">{showModal==='buy'?'Fat %':'Rate (₹)'}</label><input type="number" placeholder="0.0" className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-black text-slate-800 text-2xl outline-none" value={showModal==='buy' ? milkForm.fat : milkForm.rate} onChange={e=>setMilkForm({...milkForm, [showModal==='buy'?'fat':'rate']: e.target.value})} /></div>
-                   </div>
-                   <div className="bg-slate-900 p-6 rounded-3xl text-white flex justify-between items-center">
-                      <div><p className="text-[10px] font-black uppercase opacity-50">Total Amount</p><p className="text-3xl font-black">₹{(Number(milkForm.liters || 0) * (showModal==='buy' ? Number(milkForm.fat || 0)*dairySettings.fatRate : (Number(milkForm.rate) || dairySettings.saleRate))).toFixed(2)}</p></div>
-                      <Save className="opacity-20" size={40}/>
-                   </div>
-                   <button onClick={()=>saveEntry(showModal==='buy' ? 'buy':'sell')} className={`w-full py-5 text-white rounded-3xl font-black text-lg uppercase tracking-widest shadow-xl transition-all ${showModal==='buy' ? 'bg-blue-600 shadow-blue-100 hover:bg-blue-700' : 'bg-green-600 shadow-green-100 hover:bg-green-700'}`}>Save & Generate Bill</button>
-                </div>
-             </div>
-           </div>
-        )}
+  // --- SUBSCRIPTION CHECK (SaaS Rent Lock) ---
+  const nowMs = Date.now();
+  const validUptoMs = dairySettings.validUpto ? new Date(dairySettings.validUpto).getTime() : nowMs + 86400000;
+  if (nowMs > validUptoMs) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-6 text-white text-center font-sans">
+        <ShieldAlert size={72} className="text-red-500 mb-4 animate-pulse" />
+        <h1 className="text-3xl md:text-4xl font-black text-red-500 mb-2">SUBSCRIPTION EXPIRED</h1>
+        <p className="text-slate-300 font-bold max-w-md mb-6">
+          आपकी डेयरी सॉफ्टवेयर की वैलिडिटी समाप्त हो गई है। सेवा चालू रखने के लिए रिन्यू करवाएं।
+        </p>
+        <button onClick={() => signOut(auth)} className="bg-red-600 hover:bg-red-700 px-8 py-3 rounded-full font-black">
+          Logout
+        </button>
+      </div>
+    );
+  }
 
-        {/* MODAL: PROFILE & HISTORY (PASSBOOK) */}
-        {showModal === 'profile' && activePerson && (
-           <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-[100] flex items-end md:items-center justify-center p-4">
-              <div className="bg-white w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300">
-                 <div className={`p-8 text-white flex justify-between items-start ${activePerson.type === 'farmer' ? 'bg-blue-900':'bg-slate-900'}`}>
-                    <div>
-                       <p className="text-[10px] font-black uppercase opacity-50">{activePerson.type === 'farmer' ? 'Farmer Passbook':'Customer Sales Book'}</p>
-                       <h3 className="text-3xl font-black uppercase tracking-tighter">{activePerson.name}</h3>
-                       <p className="mt-2 text-xs font-bold text-slate-400 flex items-center gap-2"><Phone size={14}/> {activePerson.phone || 'No Contact'}</p>
-                    </div>
-                    <div className="text-right">
-                       <p className="text-[10px] font-black uppercase opacity-50">Grand Balance</p>
-                       <p className={`text-4xl font-black ${activePerson.type === 'farmer' ? 'text-red-400':'text-orange-400'}`}>₹{activePerson.balance?.toFixed(0)}</p>
-                       <button onClick={()=>setShowModal(null)} className="mt-4 p-2 bg-white/10 rounded-full hover:bg-white/30 transition-all"><X/></button>
-                    </div>
-                 </div>
-                 <div className="p-6 max-h-[60vh] overflow-y-auto space-y-3 bg-slate-50">
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Detailed Transaction History</h4>
-                    {historyData.map((r, i)=>(
-                       <div key={i} className="flex justify-between items-center p-4 bg-white rounded-2xl border border-slate-100 shadow-sm group">
-                          <div className="flex items-center gap-4">
-                             <div className="text-center bg-slate-100 p-2 rounded-xl min-w-[55px]"><p className="text-[8px] font-black uppercase text-slate-400">{r.shift}</p><p className="font-black text-xs text-slate-800">{r.date.split('-')[2]}/{r.date.split('-')[1]}</p></div>
-                             <div>
-                                <p className="font-black text-slate-800 text-sm uppercase">{r.liters} Ltrs {r.fat ? `@ ${r.fat}% Fat` : ''}</p>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase">Rate: ₹{r.rate}/L</p>
-                             </div>
-                          </div>
-                          <div className="text-right">
-                             <p className="font-black text-slate-900 text-lg">₹{r.amount}</p>
-                             <button onClick={()=>printBill(r, activePerson.type === 'farmer' ? 'Purchase':'Sale')} className="text-blue-500 font-black text-[9px] uppercase tracking-wider mt-1 opacity-0 group-hover:opacity-100 transition-opacity">Print Bill</button>
-                          </div>
-                       </div>
-                    ))}
-                    {historyData.length === 0 && <div className="text-center py-20 text-slate-300 font-black uppercase tracking-tighter">No History Records Available</div>}
-                 </div>
-              </div>
-           </div>
-        )}
+  // ==========================================
+  // 7. MAIN APPLICATION UI
+  // ==========================================
+  return (
+    <div className="flex flex-col md:flex-row h-screen bg-slate-100 text-slate-900 font-sans overflow-hidden">
+      {toast && <ToastBanner toast={toast} />}
 
-        {/* MOBILE NAVIGATION */}
-        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t flex justify-around p-3 z-[90] shadow-[0_-5px_15px_rgba(0,0,0,0.1)]">
-           <MobTab active={activeTab==='dashboard'} icon={<LayoutDashboard size={22}/>} label="Home" onClick={()=>setActiveTab('dashboard')} />
-           <MobTab active={activeTab==='farmers'} icon={<Users size={22}/>} label="Farmers" onClick={()=>setActiveTab('farmers')} />
-           <MobTab active={activeTab==='customers'} icon={<ShoppingCart size={22}/>} label="Sales" onClick={()=>setActiveTab('customers')} />
-           <MobTab active={activeTab==='settings'} icon={<Settings size={22}/>} label="Settings" onClick={()=>setActiveTab('settings')} />
+      {/* --- DESKTOP SIDEBAR (Bright readable labels!) --- */}
+      <aside className={`${isSidebarOpen ? 'w-64' : 'w-20'} hidden md:flex bg-slate-900 text-white flex-col transition-all duration-300 shrink-0 z-20`}>
+        <div className="p-4 h-16 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-3 overflow-hidden">
+            <div className="p-2 bg-blue-600 rounded-xl text-white shrink-0"><Droplets size={20} /></div>
+            {isSidebarOpen && <span className="font-black text-base tracking-tight truncate uppercase">{dairySettings.name}</span>}
+          </div>
         </div>
 
+        <nav className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto">
+          <SideBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={20} />} label="Dashboard" onClick={() => setActiveTab('dashboard')} open={isSidebarOpen} />
+          <SideBtn active={activeTab === 'farmers'} icon={<Users size={20} />} label="Farmers (Buy)" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} open={isSidebarOpen} />
+          <SideBtn active={activeTab === 'customers'} icon={<ShoppingCart size={20} />} label="Customers (Sell)" onClick={() => { setActiveTab('customers'); setListSearch(''); }} open={isSidebarOpen} />
+          <SideBtn active={activeTab === 'reports'} icon={<BarChart3 size={20} />} label="Reports" onClick={() => setActiveTab('reports')} open={isSidebarOpen} />
+          <SideBtn active={activeTab === 'settings'} icon={<Settings size={20} />} label="Settings" onClick={() => setActiveTab('settings')} open={isSidebarOpen} />
+        </nav>
+
+        <div className="p-3 border-t border-slate-800">
+          {isSidebarOpen && <p className="text-[11px] text-slate-400 font-mono truncate px-3 mb-2">{user.email}</p>}
+          <button
+            onClick={() => signOut(auth)}
+            className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-red-400 hover:bg-red-500/10 hover:text-red-300 font-bold text-sm transition-colors"
+          >
+            <LogIn size={20} className="rotate-180 shrink-0" />
+            {isSidebarOpen && <span>Logout</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* --- RIGHT CONTENT AREA --- */}
+      <div className="flex-1 flex flex-col overflow-hidden pb-16 md:pb-0">
+        {/* TOP HEADER */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between shrink-0 shadow-sm z-10">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="hidden md:flex p-2 rounded-lg text-slate-700 hover:bg-slate-100">
+              <Menu size={20} />
+            </button>
+            <div className="md:hidden flex items-center gap-2">
+              <Droplets className="text-blue-600" size={22} />
+              <span className="font-black text-slate-900 text-sm uppercase truncate max-w-[140px]">{dairySettings.name}</span>
+            </div>
+            <span className="hidden md:inline font-black text-slate-800 uppercase tracking-wider text-sm">
+              {activeTab === 'dashboard' ? 'Overview' : activeTab === 'farmers' ? 'Farmers Passbook' : activeTab === 'customers' ? 'Customers Ledger' : activeTab}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button
+                onClick={() => setShift('Morning')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1 transition-all ${shift === 'Morning' ? 'bg-orange-500 text-white shadow' : 'text-slate-600'}`}
+              >
+                <Sun size={13} /> AM
+              </button>
+              <button
+                onClick={() => setShift('Evening')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1 transition-all ${shift === 'Evening' ? 'bg-blue-600 text-white shadow' : 'text-slate-600'}`}
+              >
+                <Moon size={13} /> PM
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* MAIN SCROLLABLE AREA */}
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
+
+          {/* ================= TAB 1: DASHBOARD ================= */}
+          {activeTab === 'dashboard' && (
+            <div className="space-y-6 max-w-6xl mx-auto">
+              {/* Quick Action Banner */}
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                  <p className="text-xs font-black text-blue-600 uppercase tracking-wider">{shift} Shift Active</p>
+                  <h2 className="text-xl md:text-2xl font-black text-slate-900">{dairySettings.name}</h2>
+                </div>
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+                  <button
+                    onClick={() => openMilkModal('buy')}
+                    className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <Plus size={16} /> BUY MILK
+                  </button>
+                  <button
+                    onClick={() => openMilkModal('sell')}
+                    className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-5 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <ShoppingCart size={16} /> SELL MILK
+                  </button>
+                </div>
+              </div>
+
+              {/* 4 Stat Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+                <StatCard label="Today Buy" value={`${todayBuyLiters.toFixed(1)} L`} sub={`₹${todayBuyAmt.toFixed(0)}`} color="blue" />
+                <StatCard label="Today Sale" value={`${todaySaleLiters.toFixed(1)} L`} sub={`₹${todaySaleAmt.toFixed(0)}`} color="green" />
+                <StatCard label="Payable (Farmers)" value={`₹${totalPayable.toFixed(0)}`} sub={`${farmers.length} Farmers`} color="red" />
+                <StatCard label="Receivable (Cust.)" value={`₹${totalReceivable.toFixed(0)}`} sub={`${customers.length} Customers`} color="orange" />
+              </div>
+
+              {/* Recent Feed */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5">
+                <h3 className="font-black text-slate-800 text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <History size={18} className="text-blue-600" /> Recent Transactions
+                </h3>
+                <div className="space-y-2.5">
+                  {recentFeed.length === 0 ? (
+                    <p className="text-center py-10 text-slate-400 font-bold">अभी कोई एंट्री नहीं हुई है। ऊपर &quot;BUY MILK&quot; या &quot;SELL MILK&quot; से शुरू करें।</p>
+                  ) : (
+                    recentFeed.map((r, i) => (
+                      <div key={r.id || i} className="flex justify-between items-center p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+                        <div className="flex items-center gap-3">
+                          <div className={`p-2.5 rounded-xl ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : r.entryType === 'Sale' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>
+                            {r.entryType === 'Purchase' ? <ArrowDownLeft size={18} /> : r.entryType === 'Sale' ? <ArrowUpRight size={18} /> : <Wallet size={18} />}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-black text-slate-900 text-sm">{r.personName}</span>
+                              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : r.entryType === 'Sale' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>
+                                {r.entryType}
+                              </span>
+                            </div>
+                            <p className="text-xs font-bold text-slate-500 mt-0.5">
+                              {r.date} {r.shift ? `| ${r.shift}` : ''} {r.liters ? `| ${r.liters}L @ ₹${r.rate}` : `| ${r.mode}`}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-black text-slate-900 text-sm md:text-base">₹{r.amount}</span>
+                          <button
+                            onClick={() => printReceipt(r, r.entryType)}
+                            title="Print Slip"
+                            className="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:text-blue-600 hover:border-blue-400 transition-colors"
+                          >
+                            <Printer size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= TAB 2 & 3: FARMERS / CUSTOMERS ================= */}
+          {(activeTab === 'farmers' || activeTab === 'customers') && (
+            <div className="space-y-4 max-w-6xl mx-auto">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3.5 top-3.5 text-slate-400" size={18} />
+                  <input
+                    type="text"
+                    placeholder={activeTab === 'farmers' ? 'किसान का नाम या नंबर सर्च करें...' : 'ग्राहक का नाम या नंबर सर्च करें...'}
+                    value={listSearch}
+                    onChange={(e) => setListSearch(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                  />
+                </div>
+                <button
+                  onClick={() => openAddPersonModal(activeTab === 'farmers' ? 'farmer' : 'customer')}
+                  className={`${activeTab === 'farmers' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-green-600 hover:bg-green-700'} text-white px-5 py-3 rounded-xl text-xs font-black uppercase shadow-md flex items-center justify-center gap-2 shrink-0`}
+                >
+                  <UserPlus size={16} /> {activeTab === 'farmers' ? 'Add New Farmer' : 'Add New Customer'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {(activeTab === 'farmers' ? farmers : customers)
+                  .filter((p) =>
+                    p.name.toLowerCase().includes(listSearch.toLowerCase()) ||
+                    (p.phone || '').includes(listSearch) ||
+                    (p.code || '').toLowerCase().includes(listSearch.toLowerCase())
+                  )
+                  .map((p) => {
+                    const type = activeTab === 'farmers' ? 'farmer' : 'customer';
+                    return (
+                      <div
+                        key={p.id}
+                        className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm hover:border-blue-400 hover:shadow-md transition-all flex flex-col justify-between"
+                      >
+                        <div
+                          onClick={() => { setProfilePerson({ ...p, type }); setModal('profile'); }}
+                          className="cursor-pointer"
+                        >
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Code: #{p.code || '-'}</span>
+                              <h3 className="font-black text-slate-900 text-lg uppercase leading-tight mt-0.5">{p.name}</h3>
+                              <p className="text-xs font-bold text-slate-500 flex items-center gap-1 mt-1">
+                                <Phone size={12} /> {p.phone || 'No Phone'}
+                              </p>
+                            </div>
+                            <span className="p-2 bg-slate-100 rounded-xl text-slate-600"><ChevronRight size={18} /></span>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
+                          <div onClick={() => { setProfilePerson({ ...p, type }); setModal('profile'); }} className="cursor-pointer">
+                            <p className="text-[10px] font-black text-slate-400 uppercase">
+                              {type === 'farmer' ? 'Payable Balance' : 'Due Balance'}
+                            </p>
+                            <p className={`text-xl font-black ${type === 'farmer' ? 'text-red-600' : 'text-orange-600'}`}>
+                              ₹{(p.balance || 0).toFixed(0)}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => openMilkModal(type === 'farmer' ? 'buy' : 'sell', p)}
+                            className={`${type === 'farmer' ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-600 hover:text-white' : 'bg-green-50 text-green-700 border-green-200 hover:bg-green-600 hover:text-white'} border px-3.5 py-2 rounded-xl text-xs font-black transition-colors`}
+                          >
+                            {type === 'farmer' ? '+ Buy' : '+ Sell'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {(activeTab === 'farmers' ? farmers : customers).length === 0 && (
+                <div className="bg-white p-12 rounded-3xl border border-slate-200 text-center text-slate-400 font-bold">
+                  कोई डेटा नहीं मिला। ऊपर &quot;{activeTab === 'farmers' ? 'Add New Farmer' : 'Add New Customer'}&quot; बटन दबाकर जोड़ें।
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= TAB 4: REPORTS ================= */}
+          {activeTab === 'reports' && (
+            <div className="space-y-6 max-w-6xl mx-auto">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap justify-between items-center gap-3">
+                <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+                  {(['today', 'yesterday', 'month', 'custom'] as const).map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setReportFilter(f)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-black uppercase ${reportFilter === f ? 'bg-blue-600 text-white shadow' : 'text-slate-600'}`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+
+                {reportFilter === 'custom' && (
+                  <div className="flex items-center gap-2">
+                    <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-900" />
+                    <span className="text-xs font-bold text-slate-500">To</span>
+                    <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-900" />
+                  </div>
+                )}
+
+                <button
+                  onClick={() => exportReportCSV(reportData)}
+                  className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow"
+                >
+                  <Download size={15} /> Export Excel/CSV
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <StatCard label="Buy Milk" value={`${reportData.filter((r) => r.entryType === 'Purchase').reduce((s, r) => s + r.liters, 0).toFixed(1)} L`} color="blue" />
+                <StatCard label="Buy Amount" value={`₹${reportData.filter((r) => r.entryType === 'Purchase').reduce((s, r) => s + r.amount, 0).toFixed(0)}`} color="red" />
+                <StatCard label="Sale Milk" value={`${reportData.filter((r) => r.entryType === 'Sale').reduce((s, r) => s + r.liters, 0).toFixed(1)} L`} color="green" />
+                <StatCard label="Sale Amount" value={`₹${reportData.filter((r) => r.entryType === 'Sale').reduce((s, r) => s + r.amount, 0).toFixed(0)}`} color="orange" />
+              </div>
+
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[620px]">
+                  <thead className="bg-slate-900 text-white text-xs uppercase">
+                    <tr>
+                      <th className="p-4">Date & Shift</th>
+                      <th className="p-4">Type</th>
+                      <th className="p-4">Name</th>
+                      <th className="p-4">Liters / Fat</th>
+                      <th className="p-4">Rate</th>
+                      <th className="p-4 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm font-bold text-slate-700">
+                    {reportData.length === 0 ? (
+                      <tr><td colSpan={6} className="p-8 text-center text-slate-400">इस समय का कोई रिकॉर्ड नहीं है।</td></tr>
+                    ) : (
+                      reportData.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50">
+                          <td className="p-4">{r.date} <span className="text-xs text-slate-400">({r.shift})</span></td>
+                          <td className="p-4">
+                            <span className={`text-[10px] font-black px-2 py-1 rounded-full uppercase ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}`}>
+                              {r.entryType}
+                            </span>
+                          </td>
+                          <td className="p-4 text-slate-900">{r.personName}</td>
+                          <td className="p-4">{r.liters} L {r.fat ? `(${r.fat}% Fat)` : ''}</td>
+                          <td className="p-4">₹{r.rate}</td>
+                          <td className="p-4 text-right font-black text-slate-900">₹{r.amount}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ================= TAB 5: SETTINGS ================= */}
+          {activeTab === 'settings' && (
+            <div className="max-w-3xl mx-auto bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+              <h2 className="text-xl font-black text-slate-900 border-b border-slate-100 pb-4 flex items-center gap-2">
+                <Settings className="text-blue-600" /> Dairy Branding & Rate Settings
+              </h2>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Dairy Name (बिल पर छपेगा)</label>
+                    <input
+                      type="text"
+                      value={dairySettings.name}
+                      onChange={(e) => setDairySettings({ ...dairySettings, name: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Dairy Mobile Number</label>
+                    <input
+                      type="tel"
+                      value={dairySettings.phone}
+                      onChange={(e) => setDairySettings({ ...dairySettings, phone: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Dairy Address</label>
+                    <textarea
+                      value={dairySettings.address}
+                      onChange={(e) => setDairySettings({ ...dairySettings, address: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 h-24"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase flex items-center gap-1">
+                      <QrCode size={14} /> UPI ID (Bill QR Code के लिए)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 9876543210@ybl"
+                      value={dairySettings.upiId || ''}
+                      onChange={(e) => setDairySettings({ ...dairySettings, upiId: e.target.value })}
+                      className="w-full mt-1 p-3 bg-blue-50 border-2 border-blue-200 rounded-xl font-mono font-bold text-slate-900 outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-2xl">
+                    <label className="text-xs font-black text-blue-700 uppercase">Purchase Fat Rate (₹ per 1% Fat)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={dairySettings.fatRate}
+                      onChange={(e) => setDairySettings({ ...dairySettings, fatRate: Number(e.target.value) })}
+                      className="w-full mt-2 p-3 bg-white border border-blue-200 rounded-xl font-black text-2xl text-blue-700 outline-none"
+                    />
+                    <p className="text-[11px] font-bold text-blue-600 mt-1.5">उदाहरण: अगर 6.5 है तो 6 Fat का रेट ₹39/Ltr बनेगा।</p>
+                  </div>
+
+                  <div className="p-4 bg-green-50 border-2 border-green-200 rounded-2xl">
+                    <label className="text-xs font-black text-green-700 uppercase">Default Sale Rate (₹ per Liter)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={dairySettings.saleRate}
+                      onChange={(e) => setDairySettings({ ...dairySettings, saleRate: Number(e.target.value) })}
+                      className="w-full mt-2 p-3 bg-white border border-green-200 rounded-xl font-black text-2xl text-green-700 outline-none"
+                    />
+                  </div>
+
+                  <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-2xl">
+                    <label className="text-xs font-black text-slate-600 uppercase">Thermal Printer Size</label>
+                    <select
+                      value={dairySettings.paperSize || '80mm'}
+                      onChange={(e) => setDairySettings({ ...dairySettings, paperSize: e.target.value })}
+                      className="w-full mt-2 p-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                    >
+                      <option value="80mm">80mm Thermal Printer (Standard)</option>
+                      <option value="58mm">58mm Thermal Printer (Mini)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={async () => {
+                  await setDoc(doc(db, 'dairy_configs', user.uid), { ...dairySettings, shopId: user.uid }, { merge: true });
+                  showToast('डेयरी सेटिंग्स क्लाउड में सेव हो गईं!');
+                }}
+                className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black uppercase tracking-wider shadow-lg transition-all"
+              >
+                Save All Settings
+              </button>
+
+              <button
+                onClick={() => signOut(auth)}
+                className="md:hidden w-full py-3 bg-red-50 border border-red-200 text-red-600 rounded-2xl font-black text-xs uppercase"
+              >
+                Logout From App
+              </button>
+            </div>
+          )}
+        </main>
       </div>
+
+      {/* --- MOBILE BOTTOM NAVIGATION --- */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around py-2 px-1 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+        <MobBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={20} />} label="Home" onClick={() => setActiveTab('dashboard')} />
+        <MobBtn active={activeTab === 'farmers'} icon={<Users size={20} />} label="Farmers" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} />
+        <MobBtn active={activeTab === 'customers'} icon={<ShoppingCart size={20} />} label="Customers" onClick={() => { setActiveTab('customers'); setListSearch(''); }} />
+        <MobBtn active={activeTab === 'reports'} icon={<BarChart3 size={20} />} label="Reports" onClick={() => setActiveTab('reports')} />
+        <MobBtn active={activeTab === 'settings'} icon={<Settings size={20} />} label="Setup" onClick={() => setActiveTab('settings')} />
+      </nav>
+
+      {/* ======================================================== */}
+      {/* MODAL 1: ADD FARMER / ADD CUSTOMER / EDIT PERSON FORM    */}
+      {/* ======================================================== */}
+      {(modal === 'add_farmer' || modal === 'add_customer' || modal === 'edit_person') && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className={`p-5 text-white flex justify-between items-center ${modal === 'add_farmer' ? 'bg-blue-600' : modal === 'add_customer' ? 'bg-green-600' : 'bg-slate-900'}`}>
+              <div>
+                <p className="text-[10px] font-black uppercase opacity-75">
+                  {modal === 'edit_person' ? 'Update Details' : 'New Registration'}
+                </p>
+                <h3 className="text-lg font-black uppercase">
+                  {modal === 'add_farmer' ? 'Add New Farmer (किसान)' : modal === 'add_customer' ? 'Add New Customer (ग्राहक)' : `Edit ${profilePerson?.name}`}
+                </h3>
+              </div>
+              <button onClick={() => setModal(modal === 'edit_person' ? 'profile' : null)} className="p-2 bg-white/20 rounded-full hover:bg-white/30">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => modal === 'edit_person' ? handleUpdatePerson(e) : handleSaveNewPerson(e, modal === 'add_farmer' ? 'farmer' : 'customer')}
+              className="p-6 space-y-4"
+            >
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="पूरा नाम लिखें..."
+                  value={personForm.name}
+                  onChange={(e) => setPersonForm({ ...personForm, name: e.target.value })}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Mobile Number</label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    placeholder="10 Digit No."
+                    value={personForm.phone}
+                    onChange={(e) => setPersonForm({ ...personForm, phone: e.target.value.replace(/\D/g, '') })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">ID / Code</label>
+                  <input
+                    type="text"
+                    placeholder="Auto if blank"
+                    value={personForm.code}
+                    onChange={(e) => setPersonForm({ ...personForm, code: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {(modal === 'add_customer' || (modal === 'edit_person' && profilePerson?.type === 'customer')) && (
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Special Sale Rate (₹/Ltr Optional)</label>
+                  <input
+                    type="number"
+                    placeholder={`Default: ₹${dairySettings.saleRate}`}
+                    value={personForm.customRate}
+                    onChange={(e) => setPersonForm({ ...personForm, customRate: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-green-500"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Village / Address</label>
+                <input
+                  type="text"
+                  placeholder="गाँव या मोहल्ला..."
+                  value={personForm.address}
+                  onChange={(e) => setPersonForm({ ...personForm, address: e.target.value })}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className={`w-full py-4 text-white rounded-xl font-black uppercase tracking-wider shadow-lg ${modal === 'add_farmer' ? 'bg-blue-600 hover:bg-blue-700' : modal === 'add_customer' ? 'bg-green-600 hover:bg-green-700' : 'bg-slate-900 hover:bg-slate-800'}`}
+              >
+                {modal === 'edit_person' ? 'Update Profile' : 'Save Details'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 2: MILK BUY / SELL POPUP FORM                      */}
+      {/* ======================================================== */}
+      {(modal === 'buy' || modal === 'sell') && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className={`p-5 text-white flex justify-between items-center ${modal === 'buy' ? 'bg-blue-600' : 'bg-green-600'}`}>
+              <div>
+                <p className="text-[10px] font-black uppercase opacity-80">{shift} Shift Entry</p>
+                <h3 className="text-xl font-black uppercase">
+                  {modal === 'buy' ? 'Milk Purchase (किसान से दूध लें)' : 'Milk Sale (ग्राहक को दूध बेचें)'}
+                </h3>
+              </div>
+              <button onClick={() => setModal(profilePerson ? 'profile' : null)} className="p-2 bg-white/20 rounded-full hover:bg-white/30">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Person Picker */}
+              <div className="relative">
+                <label className="text-xs font-black text-slate-600 uppercase">
+                  {modal === 'buy' ? 'Select Farmer *' : 'Select Customer *'}
+                </label>
+                <div className="flex gap-2 mt-1">
+                  <input
+                    type="text"
+                    placeholder="नाम, कोड या मोबाइल से खोजें..."
+                    value={personSearch}
+                    onChange={(e) => {
+                      setPersonSearch(e.target.value);
+                      setSelectedPerson(null);
+                    }}
+                    className="w-full p-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => openAddPersonModal(modal === 'buy' ? 'farmer' : 'customer')}
+                    className="px-4 bg-slate-900 text-white rounded-xl font-black text-xs shrink-0"
+                  >
+                    + New
+                  </button>
+                </div>
+
+                {!selectedPerson && (
+                  <div className="mt-1.5 max-h-36 overflow-y-auto bg-white border-2 border-slate-200 rounded-xl divide-y divide-slate-100 shadow-lg">
+                    {(modal === 'buy' ? farmers : customers)
+                      .filter((p) =>
+                        p.name.toLowerCase().includes(personSearch.toLowerCase()) ||
+                        (p.phone || '').includes(personSearch) ||
+                        (p.code || '').toLowerCase().includes(personSearch.toLowerCase())
+                      )
+                      .map((p) => (
+                        <div
+                          key={p.id}
+                          onClick={() => {
+                            setSelectedPerson(p);
+                            setPersonSearch(p.name);
+                            if (modal === 'sell') {
+                              setMilkForm((prev) => ({ ...prev, rate: String(p.customRate || dairySettings.saleRate || 55) }));
+                            }
+                          }}
+                          className="p-3 hover:bg-blue-50 cursor-pointer flex justify-between items-center"
+                        >
+                          <span className="font-black text-slate-900 text-sm">{p.name}</span>
+                          <span className="text-xs font-bold text-slate-500">#{p.code} {p.phone ? `| ${p.phone}` : ''}</span>
+                        </div>
+                      ))}
+                    {(modal === 'buy' ? farmers : customers).length === 0 && (
+                      <div className="p-3 text-xs font-bold text-slate-400 text-center">कोई नाम नहीं मिला। &quot;+ New&quot; से जोड़ें।</div>
+                    )}
+                  </div>
+                )}
+
+                {selectedPerson && (
+                  <p className="text-xs font-black text-blue-600 mt-1.5">
+                    Selected: {selectedPerson.name} (Current Bal: ₹{(selectedPerson.balance || 0).toFixed(0)})
+                  </p>
+                )}
+              </div>
+
+              {/* Quantity & Fat/Rate */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Liters (मात्रा) *</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="0.0"
+                    value={milkForm.liters}
+                    onChange={(e) => setMilkForm({ ...milkForm, liters: e.target.value })}
+                    className="w-full mt-1 p-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-2xl text-slate-900 outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                {modal === 'buy' ? (
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Fat % *</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      placeholder="0.0"
+                      value={milkForm.fat}
+                      onChange={(e) => setMilkForm({ ...milkForm, fat: e.target.value })}
+                      className="w-full mt-1 p-3.5 bg-orange-50 border-2 border-orange-200 rounded-xl font-black text-2xl text-orange-700 outline-none focus:border-orange-500"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Sale Rate (₹/L) *</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      placeholder={String(dairySettings.saleRate)}
+                      value={milkForm.rate}
+                      onChange={(e) => setMilkForm({ ...milkForm, rate: e.target.value })}
+                      className="w-full mt-1 p-3.5 bg-green-50 border-2 border-green-200 rounded-xl font-black text-2xl text-green-700 outline-none focus:border-green-500"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {modal === 'buy' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">SNF % (Optional)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      placeholder="8.5"
+                      value={milkForm.snf}
+                      onChange={(e) => setMilkForm({ ...milkForm, snf: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Note (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="Cow / Buffalo"
+                      value={milkForm.note}
+                      onChange={(e) => setMilkForm({ ...milkForm, note: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Live Calculation Summary */}
+              <div className="bg-slate-900 text-white p-4 rounded-2xl flex justify-between items-center">
+                <div>
+                  <p className="text-[10px] font-black uppercase text-slate-400">Rate Per Liter</p>
+                  <p className="text-xl font-black">
+                    ₹{(modal === 'buy'
+                      ? (Number(milkForm.fat) || 0) * (Number(dairySettings.fatRate) || 6.5)
+                      : Number(milkForm.rate) || Number(dairySettings.saleRate) || 55
+                    ).toFixed(2)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-black uppercase text-slate-400">Total Amount</p>
+                  <p className="text-2xl font-black text-green-400">
+                    ₹{(
+                      (Number(milkForm.liters) || 0) *
+                      (modal === 'buy'
+                        ? (Number(milkForm.fat) || 0) * (Number(dairySettings.fatRate) || 6.5)
+                        : Number(milkForm.rate) || Number(dairySettings.saleRate) || 55)
+                    ).toFixed(2)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleSaveMilkEntry(modal === 'buy' ? 'buy' : 'sell', false)}
+                  className="py-3.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-black text-sm uppercase flex items-center justify-center gap-1.5"
+                >
+                  <Save size={16} /> Save Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveMilkEntry(modal === 'buy' ? 'buy' : 'sell', true)}
+                  className={`py-3.5 text-white rounded-xl font-black text-sm uppercase flex items-center justify-center gap-1.5 shadow-lg ${modal === 'buy' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-green-600 hover:bg-green-700'}`}
+                >
+                  <Printer size={16} /> Save & Print
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 3: CASH PAYMENT / RECEIVE FORM                     */}
+      {/* ======================================================== */}
+      {modal === 'payment' && profilePerson && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className="p-5 bg-purple-700 text-white flex justify-between items-center">
+              <div>
+                <p className="text-[10px] font-black uppercase opacity-80">{profilePerson.name}</p>
+                <h3 className="text-lg font-black uppercase">
+                  {profilePerson.type === 'farmer' ? 'Pay Cash to Farmer (पैसे दें)' : 'Receive Cash (पैसे जमा करें)'}
+                </h3>
+              </div>
+              <button onClick={() => setModal('profile')} className="p-2 bg-white/20 rounded-full"><X size={18} /></button>
+            </div>
+
+            <form onSubmit={handleSavePayment} className="p-6 space-y-4">
+              <div className="p-3 bg-slate-100 rounded-xl flex justify-between items-center">
+                <span className="text-xs font-black text-slate-600 uppercase">Current Balance:</span>
+                <span className="text-lg font-black text-slate-900">₹{(profilePerson.balance || 0).toFixed(2)}</span>
+              </div>
+
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Amount (₹) *</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  required
+                  placeholder="0.00"
+                  value={paymentForm.amount}
+                  onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
+                  className="w-full mt-1 p-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-2xl text-slate-900 outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Payment Mode</label>
+                  <select
+                    value={paymentForm.mode}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, mode: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  >
+                    <option value="Cash">Cash (नकद)</option>
+                    <option value="UPI">UPI / PhonePe</option>
+                    <option value="Bank">Bank Transfer</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Note</label>
+                  <input
+                    type="text"
+                    placeholder="Optional note"
+                    value={paymentForm.note}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, note: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="w-full py-4 bg-purple-700 hover:bg-purple-800 text-white rounded-xl font-black uppercase shadow-lg">
+                Save Payment
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 4: FULL FARMER / CUSTOMER PROFILE & PASSBOOK       */}
+      {/* ======================================================== */}
+      {modal === 'profile' && profilePerson && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4">
+          <div className="bg-white w-full max-w-2xl rounded-t-3xl md:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+            {/* Profile Header */}
+            <div className={`p-6 text-white ${profilePerson.type === 'farmer' ? 'bg-slate-900' : 'bg-emerald-950'}`}>
+              <div className="flex justify-between items-start">
+                <div>
+                  <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-white/10">
+                    {profilePerson.type === 'farmer' ? 'Farmer Passbook' : 'Customer Account'} | #{profilePerson.code || '-'}
+                  </span>
+                  <h2 className="text-2xl md:text-3xl font-black uppercase mt-2">{profilePerson.name}</h2>
+                  <div className="flex flex-wrap gap-3 text-xs font-bold text-slate-300 mt-1.5">
+                    <span className="flex items-center gap-1"><Phone size={13} /> {profilePerson.phone || 'No Phone'}</span>
+                    {profilePerson.address && <span className="flex items-center gap-1"><MapPin size={13} /> {profilePerson.address}</span>}
+                  </div>
+                </div>
+                <button onClick={() => setModal(null)} className="p-2 bg-white/10 rounded-full hover:bg-white/20">
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Balance & Quick Summary */}
+              <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap justify-between items-center gap-4">
+                <div>
+                  <p className="text-[10px] font-black uppercase text-slate-400">
+                    {profilePerson.type === 'farmer' ? 'Payable Balance' : 'Due Balance'}
+                  </p>
+                  <p className={`text-3xl font-black ${profilePerson.type === 'farmer' ? 'text-red-400' : 'text-orange-400'}`}>
+                    ₹{(profilePerson.balance || 0).toFixed(2)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => openMilkModal(profilePerson.type === 'farmer' ? 'buy' : 'sell', profilePerson)}
+                    className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                  >
+                    <Plus size={14} /> {profilePerson.type === 'farmer' ? 'Buy Milk' : 'Sell Milk'}
+                  </button>
+                  <button
+                    onClick={() => { setPaymentForm({ amount: '', mode: 'Cash', note: '' }); setModal('payment'); }}
+                    className="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                  >
+                    <IndianRupee size={14} /> {profilePerson.type === 'farmer' ? 'Pay Cash' : 'Receive Cash'}
+                  </button>
+                  <button
+                    onClick={() => shareOnWhatsApp(profilePerson, profileHistory)}
+                    className="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                    title="Send on WhatsApp"
+                  >
+                    <Share2 size={14} /> WhatsApp
+                  </button>
+                  <button
+                    onClick={() => printFullStatement(profilePerson, profileHistory)}
+                    className="bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                    title="Print Statement"
+                  >
+                    <Printer size={14} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setPersonForm({
+                        name: profilePerson.name || '',
+                        code: profilePerson.code || '',
+                        phone: profilePerson.phone || '',
+                        address: profilePerson.address || '',
+                        customRate: String(profilePerson.customRate || '')
+                      });
+                      setModal('edit_person');
+                    }}
+                    className="bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-xl text-xs font-black"
+                    title="Edit Profile"
+                  >
+                    <Edit3 size={14} />
+                  </button>
+                  <button
+                    onClick={() => { setDeleteTarget({ kind: 'person', item: profilePerson }); setModal('confirm_delete'); }}
+                    className="bg-red-500/20 hover:bg-red-500 text-red-300 hover:text-white px-3 py-2 rounded-xl text-xs font-black"
+                    title="Delete Account"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Passbook History List */}
+            <div className="p-4 md:p-6 overflow-y-auto flex-1 bg-slate-50 space-y-2.5">
+              <div className="flex justify-between items-center mb-2">
+                <h4 className="text-xs font-black text-slate-500 uppercase tracking-wider">
+                  Full Transaction History ({profileHistory.length})
+                </h4>
+                <span className="text-xs font-black text-slate-600">Total Milk: {(profilePerson.totalMilk || 0).toFixed(1)} L</span>
+              </div>
+
+              {profileHistory.length === 0 ? (
+                <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-400 font-bold">
+                  कोई पुरानी हिस्ट्री नहीं मिली।
+                </div>
+              ) : (
+                profileHistory.map((r, i) => (
+                  <div key={r.id || i} className="bg-white p-3.5 rounded-2xl border border-slate-200 flex justify-between items-center shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className={`text-center p-2 rounded-xl min-w-[54px] ${r.entryType === 'Payment' ? 'bg-purple-50 text-purple-700' : 'bg-slate-100 text-slate-800'}`}>
+                        <p className="text-[9px] font-black uppercase">{r.entryType === 'Payment' ? r.mode : r.shift}</p>
+                        <p className="font-black text-xs">{(r.date || '').slice(5)}</p>
+                      </div>
+                      <div>
+                        {r.entryType === 'Payment' ? (
+                          <p className="font-black text-purple-700 text-sm">
+                            {profilePerson.type === 'farmer' ? 'Paid Cash' : 'Received Cash'}
+                          </p>
+                        ) : (
+                          <p className="font-black text-slate-900 text-sm">
+                            {r.liters} Ltr {r.fat ? `@ ${r.fat}% Fat` : ''}
+                          </p>
+                        )}
+                        <p className="text-xs font-bold text-slate-500">
+                          {r.entryType === 'Payment' ? (r.note || 'Cash Settlement') : `Rate: ₹${r.rate}/L ${r.note ? `| ${r.note}` : ''}`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="text-right mr-1">
+                        <p className={`font-black text-base ${r.entryType === 'Payment' ? 'text-purple-700' : 'text-slate-900'}`}>
+                          {r.entryType === 'Payment' ? `- ₹${r.amount}` : `₹${r.amount}`}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => printReceipt(r, r.entryType)}
+                        className="p-2 bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 rounded-xl"
+                        title="Print Slip"
+                      >
+                        <Printer size={15} />
+                      </button>
+                      <button
+                        onClick={() => { setDeleteTarget({ kind: 'record', item: r }); setModal('confirm_delete'); }}
+                        className="p-2 bg-red-50 hover:bg-red-500 text-red-500 hover:text-white rounded-xl"
+                        title="Delete Entry"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 5: CUSTOM CONFIRM DELETE (No browser confirm!)     */}
+      {/* ======================================================== */}
+      {modal === 'confirm_delete' && deleteTarget && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border border-slate-200">
+            <div className="w-14 h-14 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Trash2 size={28} />
+            </div>
+            <h3 className="text-lg font-black text-slate-900">क्या आप डिलीट करना चाहते हैं?</h3>
+            <p className="text-xs font-bold text-slate-500 mt-1 mb-6">
+              {deleteTarget.kind === 'record'
+                ? 'यह एंट्री हटेगी और बैलेंस अपने आप एडजस्ट हो जाएगा।'
+                : 'यह खाता हमेशा के लिए डिलीट हो जाएगा।'}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => { setDeleteTarget(null); setModal('profile'); }}
+                className="py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-black text-xs uppercase"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmDelete}
+                className="py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black text-xs uppercase shadow-lg"
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-// --- REUSABLE UI HELPERS ---
-function SideTab({ icon, label, active, onClick, open }: any) {
+// --- REUSABLE UI COMPONENTS ---
+
+function ToastBanner({ toast }: { toast: { msg: string; type: 'success' | 'error' } }) {
   return (
-    <button onClick={onClick} className={`w-full flex items-center gap-3 px-6 py-4 border-l-4 transition-all ${active ? 'bg-blue-600/10 border-blue-500 text-blue-500' : 'border-transparent text-slate-500 hover:bg-slate-800'}`}>
-      <span className={active ? 'scale-125 transition-transform' : ''}>{icon}</span>
-      {open && <span className="font-black text-[10px] uppercase tracking-widest">{label}</span>}
+    <div className={`fixed top-5 right-5 z-[100] px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-white font-black text-xs md:text-sm ${toast.type === 'error' ? 'bg-red-600' : 'bg-slate-900 border border-slate-700'}`}>
+      {toast.type === 'error' ? <AlertCircle size={18} className="text-red-200" /> : <CheckCircle2 size={18} className="text-green-400" />}
+      <span>{toast.msg}</span>
+    </div>
+  );
+}
+
+function SideBtn({ icon, label, active, onClick, open }: any) {
+  return (
+    <button
+      onClick={onClick}
+      className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all font-bold text-sm ${
+        active
+          ? 'bg-blue-600 text-white shadow-lg'
+          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+      }`}
+    >
+      <span className="shrink-0">{icon}</span>
+      {open && <span className="truncate">{label}</span>}
     </button>
   );
 }
-function MobTab({ icon, label, active, onClick }: any) {
+
+function MobBtn({ icon, label, active, onClick }: any) {
   return (
-    <button onClick={onClick} className={`flex flex-col items-center flex-1 transition-all ${active ? 'text-blue-600 scale-110 font-black' : 'text-slate-400'}`}>
-      {icon} <span className="text-[9px] uppercase mt-1 tracking-tighter">{label}</span>
+    <button
+      onClick={onClick}
+      className={`flex flex-col items-center flex-1 py-1 rounded-xl transition-all ${active ? 'text-blue-600 font-black' : 'text-slate-500 font-bold'}`}
+    >
+      {icon}
+      <span className="text-[10px] mt-0.5">{label}</span>
     </button>
   );
 }
-function Stat({ label, val, color }: any) {
-  const colors: any = { blue: 'text-blue-600 bg-blue-50 border-blue-200', green: 'text-green-600 bg-green-50 border-green-200', indigo: 'text-indigo-600 bg-indigo-50 border-indigo-200', red: 'text-red-600 bg-red-50 border-red-200' };
+
+function StatCard({ label, value, sub, color }: any) {
+  const styles: any = {
+    blue: 'border-l-blue-600 text-blue-700',
+    green: 'border-l-green-600 text-green-700',
+    red: 'border-l-red-600 text-red-600',
+    orange: 'border-l-orange-500 text-orange-600'
+  };
   return (
-    <div className={`p-4 md:p-6 rounded-[2rem] border shadow-sm border-l-4 ${colors[color]}`}>
-       <p className="text-[9px] font-black uppercase opacity-60 mb-1 leading-none">{label}</p>
-       <p className="text-sm md:text-2xl font-black tracking-tighter">{val}</p>
+    <div className={`bg-white p-4 rounded-2xl border border-slate-200 border-l-4 shadow-sm ${styles[color]}`}>
+      <p className="text-[10px] font-black uppercase text-slate-500">{label}</p>
+      <p className="text-xl md:text-2xl font-black mt-1">{value}</p>
+      {sub && <p className="text-xs font-bold text-slate-500 mt-0.5">{sub}</p>}
     </div>
   );
 }
