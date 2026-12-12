@@ -2215,6 +2215,59 @@ export default function MilkDairySaaS() {
       )}
 
       {/* ======================================================== */}
+      {/* MODAL 3B: ADD EXTRA UDHAR (GHEE / PANEER / CASH)         */}
+      {/* ======================================================== */}
+      {modal === 'udhar_add' && selectedPerson && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className="p-5 bg-orange-600 text-white flex justify-between items-center">
+              <div>
+                <p className="text-[10px] font-black uppercase opacity-80">{selectedPerson.name}</p>
+                <h3 className="text-lg font-black uppercase">Add Extra Udhar (नकद / घी / पनीर)</h3>
+              </div>
+              <button onClick={() => setModal(returnToProfile ? 'profile' : null)} className="p-2 bg-white/20 rounded-full">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveExtraUdhar} className="p-6 space-y-4">
+              <div className="p-3 bg-orange-50 border border-orange-200 rounded-xl flex justify-between items-center">
+                <span className="text-xs font-black text-orange-800 uppercase">Current Udhar:</span>
+                <span className="text-lg font-black text-orange-700">₹{(selectedPerson.balance || 0).toFixed(2)}</span>
+              </div>
+
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Udhar Amount (₹) *</label>
+                <input
+                  type="number"
+                  step="1"
+                  required
+                  placeholder="0.00"
+                  value={udharForm.amount}
+                  onChange={(e) => setUdharForm({ ...udharForm, amount: e.target.value })}
+                  className="w-full mt-1 p-3.5 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-2xl text-slate-900 outline-none focus:border-orange-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">किस चीज़ का उधार? (Note)</label>
+                <input
+                  type="text"
+                  placeholder="जैसे: 1kg घी, पनीर, या नकद उधार"
+                  value={udharForm.note}
+                  onChange={(e) => setUdharForm({ ...udharForm, note: e.target.value })}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-orange-500"
+                />
+              </div>
+
+              <button type="submit" className="w-full py-4 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black uppercase shadow-lg">
+                Save Udhar Entry
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* ======================================================== */}
       {/* MODAL 4: FULL FARMER / CUSTOMER PROFILE & PASSBOOK       */}
       {/* ======================================================== */}
       {modal === 'profile' && profilePerson && (
