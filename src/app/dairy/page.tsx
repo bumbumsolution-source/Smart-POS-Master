@@ -1358,58 +1358,115 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                   >
                     <ShoppingCart size={16} /> SELL MILK
                   </button>
+                  <button
+                    onClick={openProductSaleModal}
+                    className="flex-1 sm:flex-none bg-purple-600 hover:bg-purple-700 text-white px-4 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <Package size={16} /> SELL ITEMS
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('products')}
+                    className="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3.5 py-3 rounded-xl text-xs font-black border border-slate-200"
+                  >
+                    Items/Stock ({allProducts.length})
+                  </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
                 <StatCard label="Today Buy" value={`${todayBuyLiters.toFixed(1)} L`} sub={`₹${todayBuyAmt.toFixed(0)}`} color="blue" />
-                <StatCard label="Today Sale" value={`${todaySaleLiters.toFixed(1)} L`} sub={`₹${todaySaleAmt.toFixed(0)}`} color="green" />
+                <StatCard label="Today Sale" value={`₹${todaySaleAmt.toFixed(0)}`} sub={`Milk: ${todaySaleLiters.toFixed(1)} L`} color="green" />
                 <StatCard label="Payable (Farmers)" value={`₹${totalPayable.toFixed(0)}`} sub={`${farmers.length} Farmers`} color="red" />
                 <StatCard label="Receivable (Cust.)" value={`₹${totalReceivable.toFixed(0)}`} sub={`${customers.length} Customers`} color="orange" />
               </div>
 
-              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5">
-                <h3 className="font-black text-slate-800 text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <History size={18} className="text-blue-600" /> Recent Transactions
-                </h3>
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <h3 className="font-black text-slate-800 text-sm uppercase tracking-wider flex items-center gap-2">
+                    <History size={18} className="text-blue-600" /> आज के सारे ट्रांजेक्शन ({todayAllTx.length})
+                  </h3>
+                  <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto w-full sm:w-auto">
+                    {([
+                      { id: 'all', label: 'All' },
+                      { id: 'paid', label: 'Paid (Cash)' },
+                      { id: 'udhar', label: 'Udhar' },
+                      { id: 'buy', label: 'Buy' }
+                    ] as const).map((f) => (
+                      <button
+                        key={f.id}
+                        onClick={() => setTodayTxFilter(f.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black whitespace-nowrap ${todayTxFilter === f.id ? 'bg-slate-900 text-white shadow' : 'text-slate-600'}`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="space-y-2.5">
-                  {recentFeed.length === 0 ? (
-                    <p className="text-center py-10 text-slate-400 font-bold">अभी कोई एंट्री नहीं हुई है। ऊपर &quot;BUY MILK&quot; या &quot;SELL MILK&quot; से शुरू करें।</p>
+                  {filteredTodayTx.length === 0 ? (
+                    <p className="text-center py-10 text-slate-400 font-bold">आज का कोई ट्रांजेक्शन नहीं मिला।</p>
                   ) : (
-                    recentFeed.map((r, i) => (
-                      <div key={r.id || i} className="flex justify-between items-center p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
-                        <div className="flex items-center gap-3">
-                          <div className={`p-2.5 rounded-xl ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : r.entryType === 'Sale' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>
-                            {r.entryType === 'Purchase' ? <ArrowDownLeft size={18} /> : r.entryType === 'Sale' ? <ArrowUpRight size={18} /> : <Wallet size={18} />}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-black text-slate-900 text-sm">{r.personName}</span>
-                              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : r.entryType === 'Sale' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>
-                                {r.entryType}
-                              </span>
+                    filteredTodayTx.map((r, i) => {
+                      const isSaleTx = r.entryType === 'Sale' || r.entryType === 'ProductSale';
+                      const isPaid = r.paymentStatus === 'paid';
+                      return (
+                        <div key={r.id || i} className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+                          <div className="flex items-center gap-3">
+                            <div className={`p-2.5 rounded-xl shrink-0 ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : isSaleTx ? (isPaid ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700') : 'bg-purple-100 text-purple-700'}`}>
+                              {r.entryType === 'Purchase' ? <ArrowDownLeft size={18} /> : r.entryType === 'ProductSale' ? <Package size={18} /> : isSaleTx ? <ArrowUpRight size={18} /> : <Wallet size={18} />}
                             </div>
-                            <p className="text-xs font-bold text-slate-500 mt-0.5">
-                             {r.date} {r.shift ? `| ${r.shift}` : ''} {r.liters ? `| ${r.liters}L @ ₹${r.rate}` : `| ${r.mode || r.note || 'Udhar'}`}
-                            </p>
+                            <div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-black text-slate-900 text-sm">{r.personName}</span>
+                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : r.entryType === 'ProductSale' ? 'bg-purple-100 text-purple-700' : r.entryType === 'Sale' ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-700'}`}>
+                                  {r.entryType === 'ProductSale' ? 'Items' : r.entryType}
+                                </span>
+                                {isSaleTx && (
+                                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${isPaid ? 'bg-emerald-600 text-white' : 'bg-orange-500 text-white'}`}>
+                                    {isPaid ? `PAID (${r.paymentMode || 'Cash'})` : 'UDHAR'}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs font-bold text-slate-500 mt-0.5">
+                                {r.personPhone ? `${r.personPhone} | ` : ''}
+                                {r.liters ? `${r.liters}L @ ₹${r.rate}` : (r.note || r.mode || 'Entry')}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200">
+                            <span className="font-black text-slate-900 text-base mr-1">₹{r.amount}</span>
+                            {isSaleTx && isPaid && (
+                              <button
+                                onClick={() => openEditTxModal(r, true)}
+                                className="bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-1.5 rounded-xl text-[11px] font-black"
+                              >
+                                To Udhar
+                              </button>
+                            )}
+                            {isSaleTx && (
+                              <button
+                                onClick={() => openEditTxModal(r, false)}
+                                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2.5 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1"
+                              >
+                                <Edit3 size={12} /> Edit
+                              </button>
+                            )}
+                            <button
+                              onClick={() => printReceipt(r, r.entryType)}
+                              title="Print Slip"
+                              className="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:text-blue-600"
+                            >
+                              <Printer size={15} />
+                            </button>
                           </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="font-black text-slate-900 text-sm md:text-base">₹{r.amount}</span>
-                          <button
-                            onClick={() => printReceipt(r, r.entryType)}
-                            title="Print Slip"
-                            className="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:text-blue-600 hover:border-blue-400 transition-colors"
-                          >
-                            <Printer size={16} />
-                          </button>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
-              </div>
-            </div>
+              </div>            </div>
           )}
 
           {/* ================= TAB 2: DAILY DELIVERY ROUTE ================= */}
