@@ -1590,18 +1590,19 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                   ) : (
                     filteredTodayTx.map((r, i) => {
                       const isSaleTx = r.entryType === 'Sale' || r.entryType === 'ProductSale';
+                      const isExpense = r.entryType === 'Expense';
                       const isPaid = r.paymentStatus === 'paid';
                       return (
                         <div key={r.id || i} className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
                           <div className="flex items-center gap-3">
-                            <div className={`p-2.5 rounded-xl shrink-0 ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : isSaleTx ? (isPaid ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700') : 'bg-purple-100 text-purple-700'}`}>
-                              {r.entryType === 'Purchase' ? <ArrowDownLeft size={18} /> : r.entryType === 'ProductSale' ? <Package size={18} /> : isSaleTx ? <ArrowUpRight size={18} /> : <Wallet size={18} />}
+                            <div className={`p-2.5 rounded-xl shrink-0 ${isExpense ? 'bg-red-100 text-red-700' : r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : isSaleTx ? (isPaid ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700') : 'bg-purple-100 text-purple-700'}`}>
+                              {isExpense ? <Receipt size={18} /> : r.entryType === 'Purchase' ? <ArrowDownLeft size={18} /> : r.entryType === 'ProductSale' ? <Package size={18} /> : isSaleTx ? <ArrowUpRight size={18} /> : <Wallet size={18} />}
                             </div>
                             <div>
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-black text-slate-900 text-sm">{r.personName}</span>
-                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : r.entryType === 'ProductSale' ? 'bg-purple-100 text-purple-700' : r.entryType === 'Sale' ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-700'}`}>
-                                  {r.entryType === 'ProductSale' ? 'Items' : r.entryType}
+                                <span className="font-black text-slate-900 text-sm">{r.personName || r.title}</span>
+                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${isExpense ? 'bg-red-100 text-red-700' : r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : r.entryType === 'ProductSale' ? 'bg-purple-100 text-purple-700' : r.entryType === 'Sale' ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-700'}`}>
+                                  {r.entryType === 'ProductSale' ? 'Items' : isExpense ? 'Kharcha' : r.entryType}
                                 </span>
                                 {isSaleTx && (
                                   <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${isPaid ? 'bg-emerald-600 text-white' : 'bg-orange-500 text-white'}`}>
@@ -1611,13 +1612,15 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                               </div>
                               <p className="text-xs font-bold text-slate-500 mt-0.5">
                                 {r.personPhone ? `${r.personPhone} | ` : ''}
-                                {r.liters ? `${r.liters}L @ ₹${r.rate}` : (r.note || r.mode || 'Entry')}
+                                {isExpense ? `${r.category} (${r.mode}) ${r.note ? `| ${r.note}` : ''}` : r.liters ? `${r.liters}L @ ₹${r.rate}` : (r.note || r.mode || 'Entry')}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200">
-                            <span className="font-black text-slate-900 text-base mr-1">₹{r.amount}</span>
+                            <span className={`font-black text-base mr-1 ${isExpense ? 'text-red-600' : 'text-slate-900'}`}>
+                              {isExpense ? `- ₹${r.amount}` : `₹${r.amount}`}
+                            </span>
                             {isSaleTx && isPaid && (
                               <button
                                 onClick={() => openEditTxModal(r, true)}
@@ -1634,13 +1637,23 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                                 <Edit3 size={12} /> Edit
                               </button>
                             )}
-                            <button
-                              onClick={() => printReceipt(r, r.entryType)}
-                              title="Print Slip"
-                              className="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:text-blue-600"
-                            >
-                              <Printer size={15} />
-                            </button>
+                            {!isExpense ? (
+                              <button
+                                onClick={() => printReceipt(r, r.entryType)}
+                                title="Print Slip"
+                                className="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:text-blue-600"
+                              >
+                                <Printer size={15} />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleDeleteExpense(r.id)}
+                                title="Delete Expense"
+                                className="p-2 bg-red-50 border border-red-200 rounded-xl text-red-600 hover:bg-red-500 hover:text-white"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
