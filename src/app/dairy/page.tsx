@@ -894,17 +894,36 @@ export default function MilkDairySaaS() {
   // --- SUBSCRIPTION CHECK (SaaS Rent Lock) ---
   const nowMs = Date.now();
   const validUptoMs = dairySettings.validUpto ? new Date(dairySettings.validUpto).getTime() : nowMs + 86400000;
-  if (nowMs > validUptoMs) {
+ if (nowMs > validUptoMs) {
+    const adminUpi = 'YOUR_UPI_ID@upi'; // <-- यहाँ अपनी UPI ID डालें
+    const adminWhatsapp = '919876543210'; // <-- यहाँ 91 के साथ अपना WhatsApp नंबर डालें
+    const waText = encodeURIComponent(`Namaste Sir, mera Dairy Software (${dairySettings.name} | ${user?.email}) expire ho gaya hai. Maine ₹500 rent pay kar diya hai, please renew kar dein.`);
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`upi://pay?pa=${adminUpi}&pn=DairySaaS&am=500&cu=INR`)}`;
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-6 text-white text-center font-sans">
-        <ShieldAlert size={72} className="text-red-500 mb-4 animate-pulse" />
+        <ShieldAlert size={72} className="text-red-500 mb-3 animate-pulse" />
         <h1 className="text-3xl md:text-4xl font-black text-red-500 mb-2">SUBSCRIPTION EXPIRED</h1>
-        <p className="text-slate-300 font-bold max-w-md mb-6">
-          आपकी डेयरी सॉफ्टवेयर की वैलिडिटी समाप्त हो गई है। सेवा चालू रखने के लिए रिन्यू करवाएं।
+        <p className="text-slate-300 font-bold max-w-md mb-6 text-sm">
+          आपकी डेयरी सॉफ्टवेयर की वैलिडिटी समाप्त हो गई है। सेवा चालू रखने के लिए नीचे QR कोड स्कैन करके पेमेंट करें।
         </p>
-        <button onClick={() => signOut(auth)} className="bg-red-600 hover:bg-red-700 px-8 py-3 rounded-full font-black">
-          Logout
-        </button>
+        <div className="bg-white p-5 rounded-3xl shadow-2xl mb-6 text-slate-900">
+          <img src={qrSrc} alt="Pay UPI" className="w-48 h-48 mx-auto rounded-xl border border-slate-200" />
+          <p className="font-black text-xl mt-3">Scan & Pay ₹500</p>
+          <p className="text-xs font-bold text-slate-500">Monthly Dairy SaaS Rent</p>
+        </div>
+        <div className="flex flex-wrap gap-3 justify-center">
+          <a
+            href={`https://wa.me/${adminWhatsapp}?text=${waText}`}
+            target="_blank"
+            rel="noreferrer"
+            className="bg-green-600 hover:bg-green-700 px-6 py-3 rounded-full font-black text-sm shadow-lg"
+          >
+            WhatsApp पर Screenshot भेजें
+          </a>
+          <button onClick={() => signOut(auth)} className="bg-red-600 hover:bg-red-700 px-8 py-3 rounded-full font-black text-sm">
+            Logout
+          </button>
+        </div>
       </div>
     );
   }
