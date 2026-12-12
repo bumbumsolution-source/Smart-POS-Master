@@ -826,13 +826,14 @@ export default function MilkDairySaaS() {
     { totalFixedCustomers: 0, plannedLoadLiters: 0, deliveredCount: 0, deliveredLiters: 0, absentCount: 0, pendingCount: 0, remainingLiters: 0 }
   );
 
-  const getPersonHistory = (person: any) => {
+ const getPersonHistory = (person: any) => {
     if (!person) return [];
     const milkList = person.type === 'farmer'
       ? allPurchases.filter((r) => r.personId === person.id)
       : allSales.filter((r) => r.personId === person.id);
     const payList = allPayments.filter((p) => p.personId === person.id);
-    return sortDesc([...milkList, ...payList]);
+    const udharList = person.type === 'customer' ? allUdhar.filter((u) => u.personId === person.id) : [];
+    return sortDesc([...milkList, ...payList, ...udharList]);
   };
 
   const getFilteredReportData = () => {
