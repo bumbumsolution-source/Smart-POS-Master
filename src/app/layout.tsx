@@ -3,10 +3,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://bb-cafe-app.vercel.app"),
-  title: "Bum Bum Cafe | Premium Ordering",
+ title: "bumbumsolution",
   description: "Luxury Dining Experience at bbcafe.in",
   openGraph: {
-    title: "bumbumsolution | Premium Ordering",
+    title: "bumbumsolution",
     description: "Luxury Dining Experience at bbcafe.in",
     url: "https://bb-cafe-app.vercel.app",
     siteName: "Bum Bum Cafe",
