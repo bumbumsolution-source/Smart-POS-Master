@@ -631,7 +631,7 @@ export default function MilkDairySaaS() {
   // ==========================================
   // 7. PRINTING, WHATSAPP & CSV EXPORT
   // ==========================================
-  const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment') => {
+ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udhar') => {
     const win = window.open('', '_blank', 'width=400,height=650');
     if (!win) return showToast('कृपया ब्राउज़र में Pop-up Allow करें!', 'error');
 
