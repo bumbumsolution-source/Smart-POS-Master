@@ -550,10 +550,44 @@ export default function MilkDairySaaS() {
 
       await batch.commit();
       showToast(profilePerson.type === 'farmer' ? 'किसान को पेमेंट दर्ज हो गया!' : 'ग्राहक से पैसे जमा हो गए!');
-      setPaymentForm({ amount: '', mode: 'Cash', note: '' });
-      setModal('profile');
+     setPaymentForm({ amount: '', mode: 'Cash', note: '' });
+      setModal(returnToProfile ? 'profile' : null);
     } catch (err: any) {
       showToast('Payment failed: ' + err.message, 'error');
+    }
+  };
+
+  const handleSaveExtraUdhar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !selectedPerson) return;
+    const amt = parseFloat(udharForm.amount);
+    if (!amt || amt <= 0) return showToast('सही उधार राशि दर्ज करें!', 'error');
+
+    const udharData = {
+      shopId: user.uid,
+      personId: selectedPerson.id,
+      personName: selectedPerson.name,
+      personType: 'customer',
+      date: todayStr,
+      amount: Number(amt.toFixed(2)),
+      note: udharForm.note.trim() || 'Extra Udhar',
+      entryType: 'Udhar',
+      createdAtMs: Date.now(),
+      timestamp: serverTimestamp()
+    };
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(collection(db, 'dairy_udhar')), udharData);
+      batch.update(doc(db, 'dairy_customers', selectedPerson.id), {
+        balance: Number(((selectedPerson.balance || 0) + amt).toFixed(2))
+      });
+      await batch.commit();
+      showToast(`${selectedPerson.name} के खाते में ₹${amt} उधार जुड़ गया!`);
+      setUdharForm({ amount: '', note: '' });
+      setModal(returnToProfile && profilePerson ? 'profile' : null);
+    } catch (err: any) {
+      showToast('Udhar save failed: ' + err.message, 'error');
     }
   };
 
@@ -563,7 +597,10 @@ export default function MilkDairySaaS() {
       const batch = writeBatch(db);
       if (deleteTarget.kind === 'record') {
         const rec = deleteTarget.item;
-        const colName = rec.entryType === 'Purchase' ? 'dairy_records' : rec.entryType === 'Sale' ? 'dairy_sales' : 'dairy_payments';
+        const colName =
+          rec.entryType === 'Purchase' ? 'dairy_records' :
+          rec.entryType === 'Sale' ? 'dairy_sales' :
+          rec.entryType === 'Udhar' ? 'dairy_udhar' : 'dairy_payments';
         batch.delete(doc(db, colName, rec.id));
 
         const userCol = profilePerson.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
