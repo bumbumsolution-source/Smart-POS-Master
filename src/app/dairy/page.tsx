@@ -6,7 +6,7 @@ import {
   ShoppingCart, History, Phone, Printer, MapPin, ChevronRight, ArrowDownLeft,
   ArrowUpRight, Edit3, CheckCircle2, AlertCircle, Download, QrCode,
   IndianRupee, Share2, ShieldAlert, ArrowLeft, BarChart3, Truck, Check,
-  Ban, RotateCcw, Package
+  Ban, RotateCcw, Package, Receipt, TrendingUp
 } from 'lucide-react';
 
 const toTitleCase = (str: string) => str.replace(/(?:^|\s)\S/g, (c) => c.toUpperCase());
