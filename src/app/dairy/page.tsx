@@ -1861,6 +1861,77 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
               </div>
             </div>
           )}
+          {/* ================= TAB: PRODUCTS & STOCK ================= */}
+          {activeTab === 'products' && (
+            <div className="space-y-5 max-w-6xl mx-auto">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap justify-between items-center gap-3">
+                <div>
+                  <h2 className="font-black text-slate-900 text-base uppercase">Dairy Products (पनीर, खोया, क्रीम, मटर)</h2>
+                  <p className="text-xs font-bold text-slate-500">यहाँ अपने सारे आइटम और उनका स्टॉक सेव करें</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={openProductSaleModal}
+                    className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 shadow"
+                  >
+                    <ShoppingCart size={15} /> Sell Items
+                  </button>
+                  <button
+                    onClick={() => { setProductForm({ id: '', name: '', unit: 'Kg', price: '', stock: '' }); setModal('add_product'); }}
+                    className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 shadow"
+                  >
+                    <Plus size={15} /> Add Item
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {allProducts.map((prod) => (
+                  <div key={prod.id} className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 uppercase">Per {prod.unit}</span>
+                        <h3 className="font-black text-slate-900 text-lg uppercase mt-1.5">{prod.name}</h3>
+                        <p className="text-xl font-black text-green-600 mt-1">₹{prod.price} <span className="text-xs text-slate-400">/ {prod.unit}</span></p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] font-black text-slate-400 uppercase">Stock</p>
+                        <p className={`text-lg font-black ${prod.stock <= 2 ? 'text-red-600' : 'text-slate-900'}`}>
+                          {prod.stock} {prod.unit}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-slate-100 flex gap-2">
+                      <button
+                        onClick={() => {
+                          setProductForm({ id: prod.id, name: prod.name, unit: prod.unit, price: String(prod.price), stock: String(prod.stock) });
+                          setModal('add_product');
+                        }}
+                        className="flex-1 bg-blue-50 hover:bg-blue-100 text-blue-700 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1"
+                      >
+                        <Edit3 size={14} /> Edit / Stock
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await deleteDoc(doc(db, 'dairy_products', prod.id));
+                          showToast('प्रोडक्ट हटा दिया गया!');
+                        }}
+                        className="bg-red-50 hover:bg-red-500 text-red-500 hover:text-white px-3 py-2 rounded-xl text-xs font-black transition-colors"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {allProducts.length === 0 && (
+                <div className="bg-white p-12 rounded-3xl border border-slate-200 text-center text-slate-400 font-bold">
+                  अभी कोई प्रोडक्ट नहीं जुड़ा है। ऊपर &quot;+ Add Item&quot; से Paneer, Khoya, Frozen Matar आदि जोड़ें।
+                </div>
+              )}
+            </div>
+          )}
           {/* ================= TAB 3 & 4: FARMERS / CUSTOMERS ================= */}
           {(activeTab === 'farmers' || activeTab === 'customers') && (
             <div className="space-y-4 max-w-6xl mx-auto">
