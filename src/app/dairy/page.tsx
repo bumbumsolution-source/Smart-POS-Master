@@ -1118,7 +1118,7 @@ export default function MilkDairySaaS() {
                               </span>
                             </div>
                             <p className="text-xs font-bold text-slate-500 mt-0.5">
-                              {r.date} {r.shift ? `| ${r.shift}` : ''} {r.liters ? `| ${r.liters}L @ ₹${r.rate}` : `| ${r.mode}`}
+                             {r.date} {r.shift ? `| ${r.shift}` : ''} {r.liters ? `| ${r.liters}L @ ₹${r.rate}` : `| ${r.mode || r.note || 'Udhar'}`}
                             </p>
                           </div>
                         </div>
