@@ -1028,6 +1028,8 @@ export default function MilkDairySaaS() {
                 ? 'Overview'
                 : activeTab === 'route'
                 ? 'Daily Delivery Route'
+                : activeTab === 'udhar'
+                ? 'Udhar Khata (Credit Ledger)'
                 : activeTab === 'farmers'
                 ? 'Farmers Passbook'
                 : activeTab === 'customers'
