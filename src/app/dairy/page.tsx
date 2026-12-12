@@ -2085,8 +2085,8 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                             </span>
                           </td>
                           <td className="p-4 text-slate-900">{r.personName}</td>
-                          <td className="p-4">{r.liters} L {r.fat ? `(${r.fat}% Fat)` : ''}</td>
-                          <td className="p-4">₹{r.rate}</td>
+                          <td className="p-4">{r.entryType === 'ProductSale' ? (r.note || 'Products') : `${r.liters} L ${r.fat ? `(${r.fat}% Fat)` : ''}`}</td>
+                          <td className="p-4">{r.entryType === 'ProductSale' ? (r.paymentMode || '-') : `₹${r.rate}`}</td>
                           <td className="p-4 text-right font-black text-slate-900">₹{r.amount}</td>
                         </tr>
                       ))
