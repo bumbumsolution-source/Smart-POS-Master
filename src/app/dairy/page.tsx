@@ -782,8 +782,7 @@ export default function MilkDairySaaS() {
   const totalPayable = farmers.reduce((s, f) => s + (f.balance || 0), 0);
   const totalReceivable = customers.reduce((s, c) => s + (c.balance || 0), 0);
 
-  const recentFeed = sortDesc([...allPurchases, ...allSales, ...allPayments]).slice(0, 15);
-
+ const recentFeed = sortDesc([...allPurchases, ...allSales, ...allPayments, ...allUdhar]).slice(0, 15);
   // Route Computations
   const sortedCustomersByRoute = [...customers].sort((a, b) => {
     const orderA = Number(a.routeOrder) || 9999;
