@@ -660,18 +660,18 @@ export default function MilkDairySaaS() {
             ${dairySettings.phone ? `<div>Mob: ${dairySettings.phone}</div>` : ''}
           </div>
           <div class="line"></div>
-          <div class="center bold">${type === 'Purchase' ? 'MILK PURCHASE SLIP' : type === 'Sale' ? 'MILK SALE BILL' : 'PAYMENT RECEIPT'}</div>
+          <div class="center bold">${type === 'Purchase' ? 'MILK PURCHASE SLIP' : type === 'Sale' ? 'MILK SALE BILL' : type === 'Udhar' ? 'EXTRA UDHAR SLIP' : 'PAYMENT RECEIPT'}</div>
           <div class="line"></div>
           <div>Date: ${record.date} ${record.shift ? `| ${record.shift}` : ''}</div>
           <div>Name: ${record.personName}</div>
           <div class="line"></div>
-          ${type !== 'Payment' ? `
+          ${type !== 'Payment' && type !== 'Udhar' ? `
             <div class="row"><span>Quantity:</span><span class="bold">${record.liters} Ltr</span></div>
             ${record.fat ? `<div class="row"><span>Fat %:</span><span>${record.fat}%</span></div>` : ''}
             ${record.snf ? `<div class="row"><span>SNF %:</span><span>${record.snf}%</span></div>` : ''}
             <div class="row"><span>Rate:</span><span>Rs. ${record.rate}/L</span></div>
           ` : `
-            <div class="row"><span>Mode:</span><span>${record.mode}</span></div>
+            ${record.mode ? `<div class="row"><span>Mode:</span><span>${record.mode}</span></div>` : ''}
             ${record.note ? `<div class="row"><span>Note:</span><span>${record.note}</span></div>` : ''}
           `}
           <div class="line"></div>
