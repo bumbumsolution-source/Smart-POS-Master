@@ -2,10 +2,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   Droplets, Users, LayoutDashboard, Wallet, Settings, Menu, X, Plus,
-  Search, Trash2, Calendar, Sun, Moon, LogIn, Save, UserPlus, TrendingUp,
+  Search, Trash2, Calendar, Sun, Moon, LogIn, Save, UserPlus,
   ShoppingCart, History, Phone, Printer, MapPin, ChevronRight, ArrowDownLeft,
   ArrowUpRight, Edit3, CheckCircle2, AlertCircle, Download, QrCode,
-  IndianRupee, Share2, ShieldAlert, ArrowLeft, BarChart3
+  IndianRupee, Share2, ShieldAlert, ArrowLeft, BarChart3, Truck, Check,
+  Ban, RotateCcw
 } from 'lucide-react';
 
 // --- FIREBASE ---
@@ -24,6 +25,7 @@ import {
   onSnapshot,
   addDoc,
   updateDoc,
+  deleteDoc,
   doc,
   setDoc,
   writeBatch,
@@ -39,13 +41,16 @@ export default function MilkDairySaaS() {
   const [authPassword, setAuthPassword] = useState('');
 
   // --- UI STATES ---
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'farmers' | 'customers' | 'reports' | 'settings'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'route' | 'farmers' | 'customers' | 'reports' | 'settings'>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [shift, setShift] = useState<'Morning' | 'Evening'>(new Date().getHours() < 14 ? 'Morning' : 'Evening');
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   // --- MODAL STATES ---
-  const [modal, setModal] = useState<null | 'buy' | 'sell' | 'add_farmer' | 'add_customer' | 'edit_person' | 'profile' | 'payment' | 'confirm_delete'>(null);
+  const [modal, setModal] = useState<
+    null | 'buy' | 'sell' | 'add_farmer' | 'add_customer' | 'edit_person' | 'profile' | 'payment' | 'confirm_delete' | 'confirm_deliver_all'
+  >(null);
+  const [returnToProfile, setReturnToProfile] = useState(false);
 
   // --- DAIRY CONFIG & DATA ---
   const [dairySettings, setDairySettings] = useState<any>({
@@ -64,8 +69,16 @@ export default function MilkDairySaaS() {
   const [allPurchases, setAllPurchases] = useState<any[]>([]);
   const [allSales, setAllSales] = useState<any[]>([]);
   const [allPayments, setAllPayments] = useState<any[]>([]);
+  const [routeSkips, setRouteSkips] = useState<any[]>([]);
 
-  // --- SEARCH & FILTER STATES ---
+  // --- ROUTE & SEARCH & FILTER STATES ---
+  const todayStr = new Date().toISOString().split('T')[0];
+  const [routeDate, setRouteDate] = useState(todayStr);
+  const [routeFilter, setRouteFilter] = useState<'all' | 'pending' | 'delivered' | 'absent'>('all');
+  const [showAllInRoute, setShowAllInRoute] = useState(false);
+  const [routeSearch, setRouteSearch] = useState('');
+  const [isProcessingRoute, setIsProcessingRoute] = useState(false);
+
   const [listSearch, setListSearch] = useState('');
   const [reportFilter, setReportFilter] = useState<'today' | 'yesterday' | 'month' | 'custom'>('today');
   const [customStart, setCustomStart] = useState('');
@@ -75,11 +88,14 @@ export default function MilkDairySaaS() {
   const [selectedPerson, setSelectedPerson] = useState<any>(null);
   const [personSearch, setPersonSearch] = useState('');
   const [milkForm, setMilkForm] = useState({ liters: '', fat: '', snf: '', rate: '', note: '' });
-  const [personForm, setPersonForm] = useState({ name: '', code: '', phone: '', address: '', customRate: '' });
+  const [personForm, setPersonForm] = useState({
+    name: '', code: '', phone: '', address: '', customRate: '',
+    routeOrder: '', morningQty: '', eveningQty: ''
+  });
   const [paymentForm, setPaymentForm] = useState({ amount: '', mode: 'Cash', note: '' });
 
   // --- PROFILE & DELETE STATES ---
-  const [profilePerson, setProfilePerson] = useState<any>(null); // { ...person, type: 'farmer' | 'customer' }
+  const [profilePerson, setProfilePerson] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
@@ -115,10 +131,13 @@ export default function MilkDairySaaS() {
         const u6 = onSnapshot(query(collection(db, 'dairy_payments'), where('shopId', '==', uid)), (s) =>
           setAllPayments(s.docs.map((d) => ({ id: d.id, ...d.data() })))
         );
+        const u7 = onSnapshot(query(collection(db, 'dairy_route_skips'), where('shopId', '==', uid)), (s) =>
+          setRouteSkips(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
 
-        return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
+        return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
       } else {
-        setFarmers([]); setCustomers([]); setAllPurchases([]); setAllSales([]); setAllPayments([]);
+        setFarmers([]); setCustomers([]); setAllPurchases([]); setAllSales([]); setAllPayments([]); setRouteSkips([]);
       }
     });
     return () => unsubAuth();
@@ -171,8 +190,29 @@ export default function MilkDairySaaS() {
   // 3. FARMER & CUSTOMER CRUD HANDLERS
   // ==========================================
   const openAddPersonModal = (type: 'farmer' | 'customer') => {
-    setPersonForm({ name: '', code: '', phone: '', address: '', customRate: '' });
+    setReturnToProfile(false);
+    setPersonForm({
+      name: '', code: '', phone: '', address: '', customRate: '',
+      routeOrder: type === 'customer' ? String(customers.length + 1) : '',
+      morningQty: '', eveningQty: ''
+    });
     setModal(type === 'farmer' ? 'add_farmer' : 'add_customer');
+  };
+
+  const openEditPersonModal = (person: any, type: 'farmer' | 'customer', fromProfile: boolean) => {
+    setProfilePerson({ ...person, type });
+    setReturnToProfile(fromProfile);
+    setPersonForm({
+      name: person.name || '',
+      code: person.code || '',
+      phone: person.phone || '',
+      address: person.address || '',
+      customRate: person.customRate ? String(person.customRate) : '',
+      routeOrder: person.routeOrder !== undefined && person.routeOrder !== null ? String(person.routeOrder) : '',
+      morningQty: person.morningQty ? String(person.morningQty) : '',
+      eveningQty: person.eveningQty ? String(person.eveningQty) : ''
+    });
+    setModal('edit_person');
   };
 
   const handleSaveNewPerson = async (e: React.FormEvent, type: 'farmer' | 'customer') => {
@@ -181,7 +221,7 @@ export default function MilkDairySaaS() {
 
     try {
       const colName = type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
-      await addDoc(collection(db, colName), {
+      const payload: any = {
         shopId: user.uid,
         name: personForm.name.trim(),
         code: personForm.code.trim() || String(Math.floor(100 + Math.random() * 900)),
@@ -191,7 +231,13 @@ export default function MilkDairySaaS() {
         balance: 0,
         totalMilk: 0,
         createdAtMs: Date.now()
-      });
+      };
+      if (type === 'customer') {
+        payload.routeOrder = Number(personForm.routeOrder) || customers.length + 1;
+        payload.morningQty = Number(personForm.morningQty) || 0;
+        payload.eveningQty = Number(personForm.eveningQty) || 0;
+      }
+      await addDoc(collection(db, colName), payload);
       showToast(type === 'farmer' ? 'नया किसान जुड़ गया!' : 'नया ग्राहक जुड़ गया!');
       setModal(null);
     } catch (err: any) {
@@ -204,15 +250,21 @@ export default function MilkDairySaaS() {
     if (!profilePerson || !personForm.name.trim()) return showToast('नाम खाली नहीं हो सकता!', 'error');
     try {
       const colName = profilePerson.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
-      await updateDoc(doc(db, colName, profilePerson.id), {
+      const payload: any = {
         name: personForm.name.trim(),
         code: personForm.code.trim(),
         phone: personForm.phone.trim(),
         address: personForm.address.trim(),
         customRate: Number(personForm.customRate) || 0
-      });
+      };
+      if (profilePerson.type === 'customer') {
+        payload.routeOrder = Number(personForm.routeOrder) || 999;
+        payload.morningQty = Number(personForm.morningQty) || 0;
+        payload.eveningQty = Number(personForm.eveningQty) || 0;
+      }
+      await updateDoc(doc(db, colName, profilePerson.id), payload);
       showToast('प्रोफाइल अपडेट हो गई!');
-      setModal('profile');
+      setModal(returnToProfile ? 'profile' : null);
     } catch (err: any) {
       showToast('Update failed: ' + err.message, 'error');
     }
@@ -221,15 +273,19 @@ export default function MilkDairySaaS() {
   // ==========================================
   // 4. MILK ENTRY (BUY / SELL) & PAYMENT HANDLERS
   // ==========================================
-  const openMilkModal = (type: 'buy' | 'sell', preselected: any = null) => {
+  const openMilkModal = (type: 'buy' | 'sell', preselected: any = null, fromProfile = false, customDate?: string) => {
+    setReturnToProfile(fromProfile);
     setSelectedPerson(preselected);
     setPersonSearch(preselected ? preselected.name : '');
+    const defaultQty = type === 'sell' && preselected
+      ? (shift === 'Morning' ? preselected.morningQty : preselected.eveningQty)
+      : '';
     setMilkForm({
-      liters: '',
+      liters: defaultQty ? String(defaultQty) : '',
       fat: '',
       snf: '',
       rate: type === 'sell' ? String(preselected?.customRate || dairySettings.saleRate || 55) : '',
-      note: ''
+      note: customDate ? customDate : ''
     });
     setModal(type);
   };
@@ -251,21 +307,21 @@ export default function MilkDairySaaS() {
     }
 
     const amount = Number((liters * rate).toFixed(2));
-    const todayStr = new Date().toISOString().split('T')[0];
+    const entryDate = activeTab === 'route' && type === 'sell' ? routeDate : todayStr;
 
     const recordData: any = {
       shopId: user.uid,
       personId: selectedPerson.id,
       personName: selectedPerson.name,
       personPhone: selectedPerson.phone || '',
-      date: todayStr,
+      date: entryDate,
       shift,
       liters,
       fat,
       snf: Number(milkForm.snf) || 0,
       rate: Number(rate.toFixed(2)),
       amount,
-      note: milkForm.note.trim(),
+      note: type === 'buy' ? milkForm.note.trim() : '',
       entryType: type === 'buy' ? 'Purchase' : 'Sale',
       createdAtMs: Date.now(),
       timestamp: serverTimestamp()
@@ -282,15 +338,17 @@ export default function MilkDairySaaS() {
         totalMilk: Number(((selectedPerson.totalMilk || 0) + liters).toFixed(2))
       });
 
+      // If marked absent earlier for this shift, clear the skip doc
+      if (type === 'sell') {
+        const skipDocId = `${user.uid}_${entryDate}_${shift}_${selectedPerson.id}`;
+        batch.delete(doc(db, 'dairy_route_skips', skipDocId));
+      }
+
       await batch.commit();
       showToast(type === 'buy' ? 'दूध खरीद एंट्री सेव हो गई!' : 'दूध बिक्री एंट्री सेव हो गई!');
       if (shouldPrint) printReceipt(recordData, type === 'buy' ? 'Purchase' : 'Sale');
 
-      if (profilePerson && profilePerson.id === selectedPerson.id) {
-        setModal('profile');
-      } else {
-        setModal(null);
-      }
+      setModal(returnToProfile && profilePerson ? 'profile' : null);
       setSelectedPerson(null);
       setPersonSearch('');
     } catch (err: any) {
@@ -298,6 +356,161 @@ export default function MilkDairySaaS() {
     }
   };
 
+  // ==========================================
+  // 5. DAILY ROUTE DELIVERY ONE-TAP HANDLERS
+  // ==========================================
+  const handleQuickDeliver = async (customer: any, customLiters?: number) => {
+    if (!user || isProcessingRoute) return;
+    const fixedQty = shift === 'Morning' ? Number(customer.morningQty || 0) : Number(customer.eveningQty || 0);
+    const liters = customLiters !== undefined ? customLiters : fixedQty;
+    if (!liters || liters <= 0) {
+      return openMilkModal('sell', customer, false);
+    }
+
+    const rate = Number(customer.customRate) || Number(dairySettings.saleRate) || 55;
+    const amount = Number((liters * rate).toFixed(2));
+    const skipDocId = `${user.uid}_${routeDate}_${shift}_${customer.id}`;
+
+    const recordData = {
+      shopId: user.uid,
+      personId: customer.id,
+      personName: customer.name,
+      personPhone: customer.phone || '',
+      date: routeDate,
+      shift,
+      liters,
+      fat: 0,
+      snf: 0,
+      rate: Number(rate.toFixed(2)),
+      amount,
+      note: 'Route Delivery',
+      entryType: 'Sale',
+      createdAtMs: Date.now(),
+      timestamp: serverTimestamp()
+    };
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(collection(db, 'dairy_sales')), recordData);
+      batch.update(doc(db, 'dairy_customers', customer.id), {
+        balance: Number(((customer.balance || 0) + amount).toFixed(2)),
+        totalMilk: Number(((customer.totalMilk || 0) + liters).toFixed(2))
+      });
+      batch.delete(doc(db, 'dairy_route_skips', skipDocId));
+      await batch.commit();
+      showToast(`${customer.name}: ${liters}L Delivered (₹${amount})`);
+    } catch (err: any) {
+      showToast('Delivery save failed: ' + err.message, 'error');
+    }
+  };
+
+  const handleMarkAbsent = async (customer: any) => {
+    if (!user) return;
+    const skipDocId = `${user.uid}_${routeDate}_${shift}_${customer.id}`;
+    try {
+      await setDoc(doc(db, 'dairy_route_skips', skipDocId), {
+        shopId: user.uid,
+        personId: customer.id,
+        personName: customer.name,
+        date: routeDate,
+        shift,
+        createdAtMs: Date.now()
+      });
+      showToast(`${customer.name} को नागा (Absent) मार्क किया गया।`);
+    } catch (err: any) {
+      showToast('Failed: ' + err.message, 'error');
+    }
+  };
+
+  const handleUndoAbsent = async (customer: any) => {
+    if (!user) return;
+    const skipDocId = `${user.uid}_${routeDate}_${shift}_${customer.id}`;
+    try {
+      await deleteDoc(doc(db, 'dairy_route_skips', skipDocId));
+      showToast(`${customer.name} वापस Pending लिस्ट में आ गए।`);
+    } catch (err: any) {
+      showToast('Undo failed: ' + err.message, 'error');
+    }
+  };
+
+  const handleUndoRouteDelivery = async (customer: any, saleRecord: any) => {
+    if (!user || !saleRecord) return;
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'dairy_sales', saleRecord.id));
+      batch.update(doc(db, 'dairy_customers', customer.id), {
+        balance: Number(((customer.balance || 0) - (saleRecord.amount || 0)).toFixed(2)),
+        totalMilk: Math.max(0, Number(((customer.totalMilk || 0) - (saleRecord.liters || 0)).toFixed(2)))
+      });
+      await batch.commit();
+      showToast(`${customer.name} की डिलीवरी Undo कर दी गई!`);
+    } catch (err: any) {
+      showToast('Undo failed: ' + err.message, 'error');
+    }
+  };
+
+  const handleDeliverAllPending = async () => {
+    if (!user || isProcessingRoute) return;
+    setIsProcessingRoute(true);
+    try {
+      const pendingCustomers = routeCustomers.filter((c) => {
+        const fixedQty = shift === 'Morning' ? Number(c.morningQty || 0) : Number(c.eveningQty || 0);
+        const isDelivered = allSales.some((s) => s.personId === c.id && s.date === routeDate && s.shift === shift);
+        const isSkipped = routeSkips.some((k) => k.personId === c.id && k.date === routeDate && k.shift === shift);
+        return fixedQty > 0 && !isDelivered && !isSkipped;
+      });
+
+      if (pendingCustomers.length === 0) {
+        setModal(null);
+        setIsProcessingRoute(false);
+        return showToast('कोई Pending नियमित ग्राहक बाकी नहीं है!', 'error');
+      }
+
+      // Firestore batch supports up to 500 ops (2 ops per customer -> chunk by 200)
+      for (let i = 0; i < pendingCustomers.length; i += 200) {
+        const chunk = pendingCustomers.slice(i, i + 200);
+        const batch = writeBatch(db);
+        chunk.forEach((c) => {
+          const liters = shift === 'Morning' ? Number(c.morningQty || 0) : Number(c.eveningQty || 0);
+          const rate = Number(c.customRate) || Number(dairySettings.saleRate) || 55;
+          const amount = Number((liters * rate).toFixed(2));
+          batch.set(doc(collection(db, 'dairy_sales')), {
+            shopId: user.uid,
+            personId: c.id,
+            personName: c.name,
+            personPhone: c.phone || '',
+            date: routeDate,
+            shift,
+            liters,
+            fat: 0,
+            snf: 0,
+            rate: Number(rate.toFixed(2)),
+            amount,
+            note: 'Bulk Route Delivery',
+            entryType: 'Sale',
+            createdAtMs: Date.now(),
+            timestamp: serverTimestamp()
+          });
+          batch.update(doc(db, 'dairy_customers', c.id), {
+            balance: Number(((c.balance || 0) + amount).toFixed(2)),
+            totalMilk: Number(((c.totalMilk || 0) + liters).toFixed(2))
+          });
+        });
+        await batch.commit();
+      }
+
+      showToast(`${pendingCustomers.length} ग्राहकों की डिलीवरी एक साथ सेव हो गई!`);
+      setModal(null);
+    } catch (err: any) {
+      showToast('Bulk save failed: ' + err.message, 'error');
+    } finally {
+      setIsProcessingRoute(false);
+    }
+  };
+
+  // ==========================================
+  // 6. PAYMENTS & DELETE HANDLERS
+  // ==========================================
   const handleSavePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !profilePerson) return;
@@ -308,8 +521,8 @@ export default function MilkDairySaaS() {
       shopId: user.uid,
       personId: profilePerson.id,
       personName: profilePerson.name,
-      personType: profilePerson.type, // 'farmer' or 'customer'
-      date: new Date().toISOString().split('T')[0],
+      personType: profilePerson.type,
+      date: todayStr,
       amount: Number(amt.toFixed(2)),
       mode: paymentForm.mode,
       note: paymentForm.note.trim(),
@@ -344,7 +557,6 @@ export default function MilkDairySaaS() {
         const colName = rec.entryType === 'Purchase' ? 'dairy_records' : rec.entryType === 'Sale' ? 'dairy_sales' : 'dairy_payments';
         batch.delete(doc(db, colName, rec.id));
 
-        // Reverse balance in person's account
         const userCol = profilePerson.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
         const diff = rec.entryType === 'Payment' ? +rec.amount : -rec.amount;
         const milkDiff = rec.liters ? -rec.liters : 0;
@@ -371,7 +583,7 @@ export default function MilkDairySaaS() {
   };
 
   // ==========================================
-  // 5. PRINTING & WHATSAPP & CSV EXPORT
+  // 7. PRINTING, WHATSAPP & CSV EXPORT
   // ==========================================
   const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment') => {
     const win = window.open('', '_blank', 'width=400,height=650');
@@ -503,7 +715,7 @@ export default function MilkDairySaaS() {
     const csv = 'data:text/csv;charset=utf-8,' + headers.join(',') + '\n' + rows.join('\n');
     const link = document.createElement('a');
     link.href = encodeURI(csv);
-    link.download = `dairy_report_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `dairy_report_${todayStr}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -511,10 +723,8 @@ export default function MilkDairySaaS() {
   };
 
   // ==========================================
-  // 6. COMPUTED DATA & FILTERS
+  // 8. COMPUTED DATA, ROUTE & FILTERS
   // ==========================================
-  const todayStr = new Date().toISOString().split('T')[0];
-
   const sortDesc = (arr: any[]) =>
     [...arr].sort((a, b) => (b.createdAtMs || b.timestamp?.toMillis?.() || 0) - (a.createdAtMs || a.timestamp?.toMillis?.() || 0));
 
@@ -527,6 +737,49 @@ export default function MilkDairySaaS() {
   const totalReceivable = customers.reduce((s, c) => s + (c.balance || 0), 0);
 
   const recentFeed = sortDesc([...allPurchases, ...allSales, ...allPayments]).slice(0, 15);
+
+  // Route Computations
+  const sortedCustomersByRoute = [...customers].sort((a, b) => {
+    const orderA = Number(a.routeOrder) || 9999;
+    const orderB = Number(b.routeOrder) || 9999;
+    if (orderA !== orderB) return orderA - orderB;
+    return (a.name || '').localeCompare(b.name || '');
+  });
+
+  const routeCustomers = sortedCustomersByRoute.filter((c) => {
+    const fixedQty = shift === 'Morning' ? Number(c.morningQty || 0) : Number(c.eveningQty || 0);
+    if (!showAllInRoute && fixedQty <= 0) return false;
+    if (routeSearch.trim()) {
+      const q = routeSearch.toLowerCase();
+      return (c.name || '').toLowerCase().includes(q) || (c.phone || '').includes(q) || (c.address || '').toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const routeStats = sortedCustomersByRoute.reduce(
+    (acc, c) => {
+      const fixedQty = shift === 'Morning' ? Number(c.morningQty || 0) : Number(c.eveningQty || 0);
+      const salesForShift = allSales.filter((s) => s.personId === c.id && s.date === routeDate && s.shift === shift);
+      const isDelivered = salesForShift.length > 0;
+      const isSkipped = routeSkips.some((k) => k.personId === c.id && k.date === routeDate && k.shift === shift);
+
+      if (fixedQty > 0) {
+        acc.totalFixedCustomers += 1;
+        acc.plannedLoadLiters += fixedQty;
+      }
+      if (isDelivered) {
+        acc.deliveredCount += 1;
+        acc.deliveredLiters += salesForShift.reduce((s, x) => s + (x.liters || 0), 0);
+      } else if (isSkipped) {
+        acc.absentCount += 1;
+      } else if (fixedQty > 0) {
+        acc.pendingCount += 1;
+        acc.remainingLiters += fixedQty;
+      }
+      return acc;
+    },
+    { totalFixedCustomers: 0, plannedLoadLiters: 0, deliveredCount: 0, deliveredLiters: 0, absentCount: 0, pendingCount: 0, remainingLiters: 0 }
+  );
 
   const getPersonHistory = (person: any) => {
     if (!person) return [];
@@ -656,13 +909,13 @@ export default function MilkDairySaaS() {
   }
 
   // ==========================================
-  // 7. MAIN APPLICATION UI
+  // 9. MAIN APPLICATION UI
   // ==========================================
   return (
     <div className="flex flex-col md:flex-row h-screen bg-slate-100 text-slate-900 font-sans overflow-hidden">
       {toast && <ToastBanner toast={toast} />}
 
-      {/* --- DESKTOP SIDEBAR (Bright readable labels!) --- */}
+      {/* --- DESKTOP SIDEBAR --- */}
       <aside className={`${isSidebarOpen ? 'w-64' : 'w-20'} hidden md:flex bg-slate-900 text-white flex-col transition-all duration-300 shrink-0 z-20`}>
         <div className="p-4 h-16 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-3 overflow-hidden">
@@ -673,6 +926,7 @@ export default function MilkDairySaaS() {
 
         <nav className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto">
           <SideBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={20} />} label="Dashboard" onClick={() => setActiveTab('dashboard')} open={isSidebarOpen} />
+          <SideBtn active={activeTab === 'route'} icon={<Truck size={20} />} label="Delivery Route" onClick={() => setActiveTab('route')} open={isSidebarOpen} />
           <SideBtn active={activeTab === 'farmers'} icon={<Users size={20} />} label="Farmers (Buy)" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} open={isSidebarOpen} />
           <SideBtn active={activeTab === 'customers'} icon={<ShoppingCart size={20} />} label="Customers (Sell)" onClick={() => { setActiveTab('customers'); setListSearch(''); }} open={isSidebarOpen} />
           <SideBtn active={activeTab === 'reports'} icon={<BarChart3 size={20} />} label="Reports" onClick={() => setActiveTab('reports')} open={isSidebarOpen} />
@@ -704,7 +958,15 @@ export default function MilkDairySaaS() {
               <span className="font-black text-slate-900 text-sm uppercase truncate max-w-[140px]">{dairySettings.name}</span>
             </div>
             <span className="hidden md:inline font-black text-slate-800 uppercase tracking-wider text-sm">
-              {activeTab === 'dashboard' ? 'Overview' : activeTab === 'farmers' ? 'Farmers Passbook' : activeTab === 'customers' ? 'Customers Ledger' : activeTab}
+              {activeTab === 'dashboard'
+                ? 'Overview'
+                : activeTab === 'route'
+                ? 'Daily Delivery Route'
+                : activeTab === 'farmers'
+                ? 'Farmers Passbook'
+                : activeTab === 'customers'
+                ? 'Customers Ledger'
+                : activeTab}
             </span>
           </div>
 
@@ -732,7 +994,6 @@ export default function MilkDairySaaS() {
           {/* ================= TAB 1: DASHBOARD ================= */}
           {activeTab === 'dashboard' && (
             <div className="space-y-6 max-w-6xl mx-auto">
-              {/* Quick Action Banner */}
               <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
                   <p className="text-xs font-black text-blue-600 uppercase tracking-wider">{shift} Shift Active</p>
@@ -740,21 +1001,26 @@ export default function MilkDairySaaS() {
                 </div>
                 <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                   <button
+                    onClick={() => setActiveTab('route')}
+                    className="flex-1 sm:flex-none bg-slate-900 hover:bg-slate-800 text-white px-4 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <Truck size={16} /> ROUTE ({routeStats.remainingLiters.toFixed(1)}L)
+                  </button>
+                  <button
                     onClick={() => openMilkModal('buy')}
-                    className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                    className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
                   >
                     <Plus size={16} /> BUY MILK
                   </button>
                   <button
                     onClick={() => openMilkModal('sell')}
-                    className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-5 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                    className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-4 py-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95"
                   >
                     <ShoppingCart size={16} /> SELL MILK
                   </button>
                 </div>
               </div>
 
-              {/* 4 Stat Cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
                 <StatCard label="Today Buy" value={`${todayBuyLiters.toFixed(1)} L`} sub={`₹${todayBuyAmt.toFixed(0)}`} color="blue" />
                 <StatCard label="Today Sale" value={`${todaySaleLiters.toFixed(1)} L`} sub={`₹${todaySaleAmt.toFixed(0)}`} color="green" />
@@ -762,7 +1028,6 @@ export default function MilkDairySaaS() {
                 <StatCard label="Receivable (Cust.)" value={`₹${totalReceivable.toFixed(0)}`} sub={`${customers.length} Customers`} color="orange" />
               </div>
 
-              {/* Recent Feed */}
               <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5">
                 <h3 className="font-black text-slate-800 text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
                   <History size={18} className="text-blue-600" /> Recent Transactions
@@ -807,7 +1072,255 @@ export default function MilkDairySaaS() {
             </div>
           )}
 
-          {/* ================= TAB 2 & 3: FARMERS / CUSTOMERS ================= */}
+          {/* ================= TAB 2: DAILY DELIVERY ROUTE ================= */}
+          {activeTab === 'route' && (
+            <div className="space-y-5 max-w-6xl mx-auto">
+              {/* Route Load Summary Banner */}
+              <div className="bg-slate-900 text-white p-5 rounded-3xl shadow-lg">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+                  <div>
+                    <p className="text-[11px] font-black uppercase text-blue-400 tracking-wider flex items-center gap-1.5">
+                      <Truck size={14} /> Daily Milk Delivery ({shift} Shift)
+                    </p>
+                    <h2 className="text-xl font-black mt-0.5">गाड़ी लोड और रूट लिस्ट</h2>
+                  </div>
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <input
+                      type="date"
+                      value={routeDate}
+                      onChange={(e) => setRouteDate(e.target.value)}
+                      className="px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs font-black text-white outline-none"
+                    />
+                    {routeStats.pendingCount > 0 && (
+                      <button
+                        onClick={() => setModal('confirm_deliver_all')}
+                        className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow"
+                      >
+                        <Check size={15} /> Deliver All ({routeStats.pendingCount})
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="bg-white/10 p-3 rounded-2xl">
+                    <p className="text-[10px] font-black uppercase text-slate-300">Total Load</p>
+                    <p className="text-lg md:text-2xl font-black text-blue-300">{routeStats.plannedLoadLiters.toFixed(1)} L</p>
+                    <p className="text-[10px] font-bold text-slate-400">{routeStats.totalFixedCustomers} Fixed Houses</p>
+                  </div>
+                  <div className="bg-white/10 p-3 rounded-2xl">
+                    <p className="text-[10px] font-black uppercase text-slate-300">Delivered</p>
+                    <p className="text-lg md:text-2xl font-black text-green-400">{routeStats.deliveredLiters.toFixed(1)} L</p>
+                    <p className="text-[10px] font-bold text-slate-400">{routeStats.deliveredCount} Done</p>
+                  </div>
+                  <div className="bg-white/10 p-3 rounded-2xl">
+                    <p className="text-[10px] font-black uppercase text-slate-300">Remaining</p>
+                    <p className="text-lg md:text-2xl font-black text-orange-400">{routeStats.remainingLiters.toFixed(1)} L</p>
+                    <p className="text-[10px] font-bold text-slate-400">{routeStats.pendingCount} Left | {routeStats.absentCount} Naga</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Filter & Search Bar */}
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
+                <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+                  {([
+                    { id: 'all', label: 'All' },
+                    { id: 'pending', label: `Pending (${routeStats.pendingCount})` },
+                    { id: 'delivered', label: `Done (${routeStats.deliveredCount})` },
+                    { id: 'absent', label: `Naga (${routeStats.absentCount})` }
+                  ] as const).map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setRouteFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black whitespace-nowrap ${routeFilter === f.id ? 'bg-blue-600 text-white shadow' : 'text-slate-600'}`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex gap-2 items-center flex-1">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-3 text-slate-400" size={16} />
+                    <input
+                      type="text"
+                      placeholder="नाम या मोहल्ला सर्च करें..."
+                      value={routeSearch}
+                      onChange={(e) => setRouteSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <button
+                    onClick={() => setShowAllInRoute(!showAllInRoute)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black border shrink-0 ${showAllInRoute ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                  >
+                    {showAllInRoute ? 'All Cust.' : 'Fixed Only'}
+                  </button>
+                  <button
+                    onClick={() => openAddPersonModal('customer')}
+                    className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-black shrink-0"
+                  >
+                    + New
+                  </button>
+                </div>
+              </div>
+
+              {/* Delivery Cards List */}
+              <div className="space-y-3">
+                {routeCustomers
+                  .filter((c) => {
+                    const isDelivered = allSales.some((s) => s.personId === c.id && s.date === routeDate && s.shift === shift);
+                    const isSkipped = routeSkips.some((k) => k.personId === c.id && k.date === routeDate && k.shift === shift);
+                    if (routeFilter === 'pending') return !isDelivered && !isSkipped;
+                    if (routeFilter === 'delivered') return isDelivered;
+                    if (routeFilter === 'absent') return isSkipped;
+                    return true;
+                  })
+                  .map((c) => {
+                    const fixedQty = shift === 'Morning' ? Number(c.morningQty || 0) : Number(c.eveningQty || 0);
+                    const rate = Number(c.customRate) || Number(dairySettings.saleRate) || 55;
+                    const salesForShift = allSales.filter((s) => s.personId === c.id && s.date === routeDate && s.shift === shift);
+                    const isDelivered = salesForShift.length > 0;
+                    const latestSale = salesForShift[0];
+                    const totalDelivLiters = salesForShift.reduce((s, x) => s + (x.liters || 0), 0);
+                    const totalDelivAmt = salesForShift.reduce((s, x) => s + (x.amount || 0), 0);
+                    const isSkipped = routeSkips.some((k) => k.personId === c.id && k.date === routeDate && k.shift === shift);
+
+                    return (
+                      <div
+                        key={c.id}
+                        className={`p-4 rounded-3xl border shadow-sm transition-all flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 ${
+                          isDelivered
+                            ? 'bg-green-50/70 border-green-300'
+                            : isSkipped
+                            ? 'bg-slate-100 border-slate-300 opacity-80'
+                            : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 flex-1">
+                          <div className="w-10 h-10 rounded-2xl bg-slate-900 text-white font-black text-xs flex items-center justify-center shrink-0">
+                            #{c.routeOrder || '-'}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3
+                                onClick={() => { setProfilePerson({ ...c, type: 'customer' }); setModal('profile'); }}
+                                className="font-black text-slate-900 text-base uppercase cursor-pointer hover:text-blue-600"
+                              >
+                                {c.name}
+                              </h3>
+                              {isDelivered && (
+                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-green-600 text-white uppercase">
+                                  Delivered: {totalDelivLiters}L (₹{totalDelivAmt.toFixed(0)})
+                                </span>
+                              )}
+                              {isSkipped && !isDelivered && (
+                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-100 text-red-600 uppercase">
+                                  Absent / Naga
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs font-bold text-slate-500 mt-0.5">
+                              {c.address ? `${c.address} | ` : ''}
+                              {fixedQty > 0 ? `Fixed: ${fixedQty}L @ ₹${rate}` : `No Fixed Qty (Rate ₹${rate})`}
+                              {` | Bal: ₹${(c.balance || 0).toFixed(0)}`}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* One-Tap Action Buttons */}
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                          {!isDelivered && !isSkipped && (
+                            <>
+                              {fixedQty > 0 ? (
+                                <button
+                                  onClick={() => handleQuickDeliver(c)}
+                                  className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow active:scale-95"
+                                >
+                                  <Check size={15} /> Delivered ({fixedQty}L)
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => openEditPersonModal(c, 'customer', false)}
+                                  className="flex-1 sm:flex-none bg-blue-50 text-blue-700 border border-blue-200 px-3 py-2.5 rounded-xl text-xs font-black"
+                                >
+                                  Set Daily Qty
+                                </button>
+                              )}
+                              <button
+                                onClick={() => openMilkModal('sell', c, false)}
+                                className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-black flex items-center gap-1 shadow active:scale-95"
+                              >
+                                <Edit3 size={14} /> +/- Qty
+                              </button>
+                              <button
+                                onClick={() => handleMarkAbsent(c)}
+                                className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3.5 py-2.5 rounded-xl text-xs font-black flex items-center gap-1"
+                              >
+                                <Ban size={14} /> Naga
+                              </button>
+                            </>
+                          )}
+
+                          {isDelivered && latestSale && (
+                            <>
+                              <button
+                                onClick={() => printReceipt(latestSale, 'Sale')}
+                                className="bg-white border border-slate-300 text-slate-700 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                              >
+                                <Printer size={14} /> Bill
+                              </button>
+                              <button
+                                onClick={() => openMilkModal('sell', c, false)}
+                                className="bg-blue-50 border border-blue-200 text-blue-700 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                              >
+                                <Plus size={14} /> Extra
+                              </button>
+                              <button
+                                onClick={() => handleUndoRouteDelivery(c, latestSale)}
+                                className="bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1"
+                              >
+                                <RotateCcw size={14} /> Undo
+                              </button>
+                            </>
+                          )}
+
+                          {isSkipped && !isDelivered && (
+                            <button
+                              onClick={() => handleUndoAbsent(c)}
+                              className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5"
+                            >
+                              <RotateCcw size={14} /> Undo Naga
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {routeCustomers.length === 0 && (
+                  <div className="bg-white p-10 rounded-3xl border border-slate-200 text-center space-y-3">
+                    <Truck size={40} className="mx-auto text-slate-300" />
+                    <p className="font-black text-slate-700">इस शिफ्ट ({shift}) के लिए अभी कोई फिक्स ग्राहक सेट नहीं है।</p>
+                    <p className="text-xs font-bold text-slate-500 max-w-md mx-auto">
+                      नया ग्राहक जोड़ते समय उसका &quot;Morning / Evening Daily Liters&quot; भरें, या पुराने ग्राहकों में सेट करने के लिए &quot;Fixed Only&quot; बटन दबाकर &quot;All Cust.&quot; चुनें।
+                    </p>
+                    <div className="flex justify-center gap-2 pt-2">
+                      <button onClick={() => setShowAllInRoute(true)} className="bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-black">
+                        Show All Customers
+                      </button>
+                      <button onClick={() => openAddPersonModal('customer')} className="bg-green-600 text-white px-4 py-2.5 rounded-xl text-xs font-black">
+                        + Add Route Customer
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ================= TAB 3 & 4: FARMERS / CUSTOMERS ================= */}
           {(activeTab === 'farmers' || activeTab === 'customers') && (
             <div className="space-y-4 max-w-6xl mx-auto">
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
@@ -830,7 +1343,7 @@ export default function MilkDairySaaS() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(activeTab === 'farmers' ? farmers : customers)
+                {(activeTab === 'farmers' ? farmers : sortedCustomersByRoute)
                   .filter((p) =>
                     p.name.toLowerCase().includes(listSearch.toLowerCase()) ||
                     (p.phone || '').includes(listSearch) ||
@@ -849,11 +1362,19 @@ export default function MilkDairySaaS() {
                         >
                           <div className="flex justify-between items-start">
                             <div>
-                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Code: #{p.code || '-'}</span>
+                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                                {type === 'customer' ? `Route #${p.routeOrder || '-'} | Code: #${p.code || '-'}` : `Code: #${p.code || '-'}`}
+                              </span>
                               <h3 className="font-black text-slate-900 text-lg uppercase leading-tight mt-0.5">{p.name}</h3>
                               <p className="text-xs font-bold text-slate-500 flex items-center gap-1 mt-1">
                                 <Phone size={12} /> {p.phone || 'No Phone'}
                               </p>
+                              {type === 'customer' && (p.morningQty > 0 || p.eveningQty > 0) && (
+                                <div className="flex gap-1.5 mt-2">
+                                  {p.morningQty > 0 && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">AM: {p.morningQty}L</span>}
+                                  {p.eveningQty > 0 && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">PM: {p.eveningQty}L</span>}
+                                </div>
+                              )}
                             </div>
                             <span className="p-2 bg-slate-100 rounded-xl text-slate-600"><ChevronRight size={18} /></span>
                           </div>
@@ -869,7 +1390,7 @@ export default function MilkDairySaaS() {
                             </p>
                           </div>
                           <button
-                            onClick={() => openMilkModal(type === 'farmer' ? 'buy' : 'sell', p)}
+                            onClick={() => openMilkModal(type === 'farmer' ? 'buy' : 'sell', p, false)}
                             className={`${type === 'farmer' ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-600 hover:text-white' : 'bg-green-50 text-green-700 border-green-200 hover:bg-green-600 hover:text-white'} border px-3.5 py-2 rounded-xl text-xs font-black transition-colors`}
                           >
                             {type === 'farmer' ? '+ Buy' : '+ Sell'}
@@ -888,7 +1409,7 @@ export default function MilkDairySaaS() {
             </div>
           )}
 
-          {/* ================= TAB 4: REPORTS ================= */}
+          {/* ================= TAB 5: REPORTS ================= */}
           {activeTab === 'reports' && (
             <div className="space-y-6 max-w-6xl mx-auto">
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap justify-between items-center gap-3">
@@ -964,7 +1485,7 @@ export default function MilkDairySaaS() {
             </div>
           )}
 
-          {/* ================= TAB 5: SETTINGS ================= */}
+          {/* ================= TAB 6: SETTINGS ================= */}
           {activeTab === 'settings' && (
             <div className="max-w-3xl mx-auto bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
               <h2 className="text-xl font-black text-slate-900 border-b border-slate-100 pb-4 flex items-center gap-2">
@@ -1073,12 +1594,13 @@ export default function MilkDairySaaS() {
       </div>
 
       {/* --- MOBILE BOTTOM NAVIGATION --- */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around py-2 px-1 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-        <MobBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={20} />} label="Home" onClick={() => setActiveTab('dashboard')} />
-        <MobBtn active={activeTab === 'farmers'} icon={<Users size={20} />} label="Farmers" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} />
-        <MobBtn active={activeTab === 'customers'} icon={<ShoppingCart size={20} />} label="Customers" onClick={() => { setActiveTab('customers'); setListSearch(''); }} />
-        <MobBtn active={activeTab === 'reports'} icon={<BarChart3 size={20} />} label="Reports" onClick={() => setActiveTab('reports')} />
-        <MobBtn active={activeTab === 'settings'} icon={<Settings size={20} />} label="Setup" onClick={() => setActiveTab('settings')} />
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around py-2 px-0.5 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+        <MobBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={19} />} label="Home" onClick={() => setActiveTab('dashboard')} />
+        <MobBtn active={activeTab === 'route'} icon={<Truck size={19} />} label="Route" onClick={() => setActiveTab('route')} />
+        <MobBtn active={activeTab === 'farmers'} icon={<Users size={19} />} label="Farmers" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} />
+        <MobBtn active={activeTab === 'customers'} icon={<ShoppingCart size={19} />} label="Cust." onClick={() => { setActiveTab('customers'); setListSearch(''); }} />
+        <MobBtn active={activeTab === 'reports'} icon={<BarChart3 size={19} />} label="Report" onClick={() => setActiveTab('reports')} />
+        <MobBtn active={activeTab === 'settings'} icon={<Settings size={19} />} label="Setup" onClick={() => setActiveTab('settings')} />
       </nav>
 
       {/* ======================================================== */}
@@ -1086,8 +1608,8 @@ export default function MilkDairySaaS() {
       {/* ======================================================== */}
       {(modal === 'add_farmer' || modal === 'add_customer' || modal === 'edit_person') && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
-            <div className={`p-5 text-white flex justify-between items-center ${modal === 'add_farmer' ? 'bg-blue-600' : modal === 'add_customer' ? 'bg-green-600' : 'bg-slate-900'}`}>
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
+            <div className={`p-5 text-white flex justify-between items-center shrink-0 ${modal === 'add_farmer' ? 'bg-blue-600' : modal === 'add_customer' ? 'bg-green-600' : 'bg-slate-900'}`}>
               <div>
                 <p className="text-[10px] font-black uppercase opacity-75">
                   {modal === 'edit_person' ? 'Update Details' : 'New Registration'}
@@ -1096,14 +1618,14 @@ export default function MilkDairySaaS() {
                   {modal === 'add_farmer' ? 'Add New Farmer (किसान)' : modal === 'add_customer' ? 'Add New Customer (ग्राहक)' : `Edit ${profilePerson?.name}`}
                 </h3>
               </div>
-              <button onClick={() => setModal(modal === 'edit_person' ? 'profile' : null)} className="p-2 bg-white/20 rounded-full hover:bg-white/30">
+              <button onClick={() => setModal(modal === 'edit_person' && returnToProfile ? 'profile' : null)} className="p-2 bg-white/20 rounded-full hover:bg-white/30">
                 <X size={18} />
               </button>
             </div>
 
             <form
               onSubmit={(e) => modal === 'edit_person' ? handleUpdatePerson(e) : handleSaveNewPerson(e, modal === 'add_farmer' ? 'farmer' : 'customer')}
-              className="p-6 space-y-4"
+              className="p-6 space-y-4 overflow-y-auto"
             >
               <div>
                 <label className="text-xs font-black text-slate-600 uppercase">Full Name *</label>
@@ -1142,20 +1664,60 @@ export default function MilkDairySaaS() {
               </div>
 
               {(modal === 'add_customer' || (modal === 'edit_person' && profilePerson?.type === 'customer')) && (
-                <div>
-                  <label className="text-xs font-black text-slate-600 uppercase">Special Sale Rate (₹/Ltr Optional)</label>
-                  <input
-                    type="number"
-                    placeholder={`Default: ₹${dairySettings.saleRate}`}
-                    value={personForm.customRate}
-                    onChange={(e) => setPersonForm({ ...personForm, customRate: e.target.value })}
-                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-green-500"
-                  />
-                </div>
+                <>
+                  <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl space-y-3">
+                    <p className="text-[11px] font-black text-blue-700 uppercase">Daily Delivery Route Settings (रोज़ का दूध)</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="text-[10px] font-black text-slate-600 uppercase">Route No.</label>
+                        <input
+                          type="number"
+                          placeholder="1, 2, 3"
+                          value={personForm.routeOrder}
+                          onChange={(e) => setPersonForm({ ...personForm, routeOrder: e.target.value })}
+                          className="w-full mt-1 p-2.5 bg-white border border-blue-200 rounded-xl font-black text-slate-900 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-black text-orange-600 uppercase">AM Liters</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          placeholder="0.0"
+                          value={personForm.morningQty}
+                          onChange={(e) => setPersonForm({ ...personForm, morningQty: e.target.value })}
+                          className="w-full mt-1 p-2.5 bg-white border border-orange-200 rounded-xl font-black text-slate-900 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-black text-blue-600 uppercase">PM Liters</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          placeholder="0.0"
+                          value={personForm.eveningQty}
+                          onChange={(e) => setPersonForm({ ...personForm, eveningQty: e.target.value })}
+                          className="w-full mt-1 p-2.5 bg-white border border-blue-200 rounded-xl font-black text-slate-900 outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Special Sale Rate (₹/Ltr Optional)</label>
+                    <input
+                      type="number"
+                      placeholder={`Default: ₹${dairySettings.saleRate}`}
+                      value={personForm.customRate}
+                      onChange={(e) => setPersonForm({ ...personForm, customRate: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-green-500"
+                    />
+                  </div>
+                </>
               )}
 
               <div>
-                <label className="text-xs font-black text-slate-600 uppercase">Village / Address</label>
+                <label className="text-xs font-black text-slate-600 uppercase">Village / Gali / Address</label>
                 <input
                   type="text"
                   placeholder="गाँव या मोहल्ला..."
@@ -1189,13 +1751,12 @@ export default function MilkDairySaaS() {
                   {modal === 'buy' ? 'Milk Purchase (किसान से दूध लें)' : 'Milk Sale (ग्राहक को दूध बेचें)'}
                 </h3>
               </div>
-              <button onClick={() => setModal(profilePerson ? 'profile' : null)} className="p-2 bg-white/20 rounded-full hover:bg-white/30">
+              <button onClick={() => setModal(returnToProfile && profilePerson ? 'profile' : null)} className="p-2 bg-white/20 rounded-full hover:bg-white/30">
                 <X size={18} />
               </button>
             </div>
 
             <div className="p-6 space-y-4">
-              {/* Person Picker */}
               <div className="relative">
                 <label className="text-xs font-black text-slate-600 uppercase">
                   {modal === 'buy' ? 'Select Farmer *' : 'Select Customer *'}
@@ -1235,7 +1796,12 @@ export default function MilkDairySaaS() {
                             setSelectedPerson(p);
                             setPersonSearch(p.name);
                             if (modal === 'sell') {
-                              setMilkForm((prev) => ({ ...prev, rate: String(p.customRate || dairySettings.saleRate || 55) }));
+                              const defQty = shift === 'Morning' ? p.morningQty : p.eveningQty;
+                              setMilkForm((prev) => ({
+                                ...prev,
+                                liters: defQty ? String(defQty) : prev.liters,
+                                rate: String(p.customRate || dairySettings.saleRate || 55)
+                              }));
                             }
                           }}
                           className="p-3 hover:bg-blue-50 cursor-pointer flex justify-between items-center"
@@ -1257,7 +1823,6 @@ export default function MilkDairySaaS() {
                 )}
               </div>
 
-              {/* Quantity & Fat/Rate */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-black text-slate-600 uppercase">Liters (मात्रा) *</label>
@@ -1324,7 +1889,6 @@ export default function MilkDairySaaS() {
                 </div>
               )}
 
-              {/* Live Calculation Summary */}
               <div className="bg-slate-900 text-white p-4 rounded-2xl flex justify-between items-center">
                 <div>
                   <p className="text-[10px] font-black uppercase text-slate-400">Rate Per Liter</p>
@@ -1443,17 +2007,19 @@ export default function MilkDairySaaS() {
       {modal === 'profile' && profilePerson && (
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4">
           <div className="bg-white w-full max-w-2xl rounded-t-3xl md:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            {/* Profile Header */}
             <div className={`p-6 text-white ${profilePerson.type === 'farmer' ? 'bg-slate-900' : 'bg-emerald-950'}`}>
               <div className="flex justify-between items-start">
                 <div>
                   <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-white/10">
-                    {profilePerson.type === 'farmer' ? 'Farmer Passbook' : 'Customer Account'} | #{profilePerson.code || '-'}
+                    {profilePerson.type === 'farmer' ? 'Farmer Passbook' : `Customer Account | Route #${profilePerson.routeOrder || '-'}`} | #{profilePerson.code || '-'}
                   </span>
                   <h2 className="text-2xl md:text-3xl font-black uppercase mt-2">{profilePerson.name}</h2>
                   <div className="flex flex-wrap gap-3 text-xs font-bold text-slate-300 mt-1.5">
                     <span className="flex items-center gap-1"><Phone size={13} /> {profilePerson.phone || 'No Phone'}</span>
                     {profilePerson.address && <span className="flex items-center gap-1"><MapPin size={13} /> {profilePerson.address}</span>}
+                    {profilePerson.type === 'customer' && (profilePerson.morningQty > 0 || profilePerson.eveningQty > 0) && (
+                      <span className="text-blue-300">Daily: AM {profilePerson.morningQty || 0}L / PM {profilePerson.eveningQty || 0}L</span>
+                    )}
                   </div>
                 </div>
                 <button onClick={() => setModal(null)} className="p-2 bg-white/10 rounded-full hover:bg-white/20">
@@ -1461,7 +2027,6 @@ export default function MilkDairySaaS() {
                 </button>
               </div>
 
-              {/* Balance & Quick Summary */}
               <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap justify-between items-center gap-4">
                 <div>
                   <p className="text-[10px] font-black uppercase text-slate-400">
@@ -1473,7 +2038,7 @@ export default function MilkDairySaaS() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => openMilkModal(profilePerson.type === 'farmer' ? 'buy' : 'sell', profilePerson)}
+                    onClick={() => openMilkModal(profilePerson.type === 'farmer' ? 'buy' : 'sell', profilePerson, true)}
                     className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1"
                   >
                     <Plus size={14} /> {profilePerson.type === 'farmer' ? 'Buy Milk' : 'Sell Milk'}
@@ -1499,16 +2064,7 @@ export default function MilkDairySaaS() {
                     <Printer size={14} />
                   </button>
                   <button
-                    onClick={() => {
-                      setPersonForm({
-                        name: profilePerson.name || '',
-                        code: profilePerson.code || '',
-                        phone: profilePerson.phone || '',
-                        address: profilePerson.address || '',
-                        customRate: String(profilePerson.customRate || '')
-                      });
-                      setModal('edit_person');
-                    }}
+                    onClick={() => openEditPersonModal(profilePerson, profilePerson.type, true)}
                     className="bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-xl text-xs font-black"
                     title="Edit Profile"
                   >
@@ -1525,7 +2081,6 @@ export default function MilkDairySaaS() {
               </div>
             </div>
 
-            {/* Passbook History List */}
             <div className="p-4 md:p-6 overflow-y-auto flex-1 bg-slate-50 space-y-2.5">
               <div className="flex justify-between items-center mb-2">
                 <h4 className="text-xs font-black text-slate-500 uppercase tracking-wider">
@@ -1592,7 +2147,39 @@ export default function MilkDairySaaS() {
       )}
 
       {/* ======================================================== */}
-      {/* MODAL 5: CUSTOM CONFIRM DELETE (No browser confirm!)     */}
+      {/* MODAL 5: CONFIRM DELIVER ALL PENDING                     */}
+      {/* ======================================================== */}
+      {modal === 'confirm_deliver_all' && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border border-slate-200">
+            <div className="w-14 h-14 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Truck size={28} />
+            </div>
+            <h3 className="text-lg font-black text-slate-900">सभी बाकी घरों की एंट्री करें?</h3>
+            <p className="text-xs font-bold text-slate-500 mt-1 mb-6">
+              {routeDate} ({shift} Shift) के बचे हुए {routeStats.pendingCount} नियमित ग्राहकों ({routeStats.remainingLiters.toFixed(1)} L) की डिलीवरी एक साथ सेव हो जाएगी।
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => setModal(null)}
+                className="py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-black text-xs uppercase"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={isProcessingRoute}
+                onClick={handleDeliverAllPending}
+                className="py-3 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white rounded-xl font-black text-xs uppercase shadow-lg"
+              >
+                {isProcessingRoute ? 'Saving...' : 'Yes, Deliver All'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 6: CUSTOM CONFIRM DELETE                           */}
       {/* ======================================================== */}
       {modal === 'confirm_delete' && deleteTarget && (
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
@@ -1661,7 +2248,7 @@ function MobBtn({ icon, label, active, onClick }: any) {
       className={`flex flex-col items-center flex-1 py-1 rounded-xl transition-all ${active ? 'text-blue-600 font-black' : 'text-slate-500 font-bold'}`}
     >
       {icon}
-      <span className="text-[10px] mt-0.5">{label}</span>
+      <span className="text-[9px] mt-0.5">{label}</span>
     </button>
   );
 }
