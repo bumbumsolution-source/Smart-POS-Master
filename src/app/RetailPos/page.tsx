@@ -113,6 +113,7 @@ export default function RetailPos() {
         twoMonthsFromNow.setMonth(twoMonthsFromNow.getMonth() + 2);
         
         await setDoc(doc(db, 'settings', userCred.user.uid), {
+          ownerEmail: userCred.user.email || authEmail,
           shopId: userCred.user.uid,
           name: 'My New Shop',
           phone: '',
