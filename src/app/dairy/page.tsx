@@ -69,7 +69,12 @@ export default function MilkDairySaaS() {
   const [allPurchases, setAllPurchases] = useState<any[]>([]);
   const [allSales, setAllSales] = useState<any[]>([]);
   const [allPayments, setAllPayments] = useState<any[]>([]);
+  const [allUdhar, setAllUdhar] = useState<any[]>([]);
   const [routeSkips, setRouteSkips] = useState<any[]>([]);
+  const [udharSubTab, setUdharSubTab] = useState<'customers' | 'farmers'>('customers');
+  const [udharSearch, setUdharSearch] = useState('');
+  const [udharOnlyDue, setUdharOnlyDue] = useState(true);
+  const [udharForm, setUdharForm] = useState({ amount: '', note: '' });
 
   // --- ROUTE & SEARCH & FILTER STATES ---
  const todayStr = new Date().toLocaleDateString('en-CA');
