@@ -2668,6 +2668,390 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
         </div>
       )}
       {/* ======================================================== */}
+      {/* MODAL 3C: ADD / EDIT DAIRY PRODUCT                       */}
+      {/* ======================================================== */}
+      {modal === 'add_product' && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className="p-5 bg-slate-900 text-white flex justify-between items-center">
+              <h3 className="text-lg font-black uppercase">{productForm.id ? 'Edit Product' : 'Add New Product'}</h3>
+              <button onClick={() => setModal(null)} className="p-2 bg-white/20 rounded-full"><X size={18} /></button>
+            </div>
+            <form onSubmit={handleSaveProduct} className="p-6 space-y-4">
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Item Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Paneer, Khoya, Frozen Matar"
+                  value={productForm.name}
+                  onChange={(e) => setProductForm({ ...productForm, name: toTitleCase(e.target.value) })}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-purple-500"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Unit</label>
+                  <select
+                    value={productForm.unit}
+                    onChange={(e) => setProductForm({ ...productForm, unit: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  >
+                    <option value="Kg">Kg</option>
+                    <option value="Gm">Gm</option>
+                    <option value="Pkt">Packet</option>
+                    <option value="Ltr">Ltr</option>
+                    <option value="Pc">Piece</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Rate (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    placeholder="360"
+                    value={productForm.price}
+                    onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-slate-900 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Stock</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="10"
+                    value={productForm.stock}
+                    onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-slate-900 outline-none"
+                  />
+                </div>
+              </div>
+              <button type="submit" className="w-full py-4 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-black uppercase shadow-lg">
+                Save Product
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 3D: SELL DAIRY PRODUCTS (MULTI-ITEM CART)          */}
+      {/* ======================================================== */}
+      {modal === 'product_sell' && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
+            <div className="p-5 bg-purple-700 text-white flex justify-between items-center shrink-0">
+              <div>
+                <p className="text-[10px] font-black uppercase opacity-80">Counter / Customer Sale</p>
+                <h3 className="text-lg font-black uppercase">Sell Paneer, Khoya, Matar & Items</h3>
+              </div>
+              <button onClick={() => setModal(null)} className="p-2 bg-white/20 rounded-full"><X size={18} /></button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto flex-1">
+              {/* Quick Product Picker */}
+              <div>
+                <div className="flex justify-between items-center mb-2">
+                  <label className="text-xs font-black text-slate-600 uppercase">Tap Item to Add:</label>
+                  <button
+                    onClick={() => { setProductForm({ id: '', name: '', unit: 'Kg', price: '', stock: '' }); setModal('add_product'); }}
+                    className="text-xs font-black text-purple-600 hover:underline"
+                  >
+                    + Add New Item
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto">
+                  {allProducts.map((prod) => (
+                    <button
+                      type="button"
+                      key={prod.id}
+                      onClick={() => addToProductCart(prod)}
+                      className="p-2.5 bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-400 rounded-xl text-left transition-all"
+                    >
+                      <p className="font-black text-slate-900 text-xs truncate">{prod.name}</p>
+                      <p className="text-[11px] font-bold text-purple-700">₹{prod.price}/{prod.unit} <span className="text-slate-400">({prod.stock})</span></p>
+                    </button>
+                  ))}
+                  {allProducts.length === 0 && (
+                    <p className="col-span-3 text-xs font-bold text-slate-400 text-center py-4">पहले &quot;+ Add New Item&quot; से आइटम जोड़ें।</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Cart Items */}
+              {productCart.length > 0 && (
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2">
+                  {productCart.map((cItem, idx) => (
+                    <div key={cItem.id} className="flex items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-slate-200">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-black text-slate-900 text-xs truncate">{cItem.name} ({cItem.unit})</p>
+                        <p className="text-[11px] font-bold text-slate-500">₹{cItem.price}/{cItem.unit}</p>
+                      </div>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={cItem.qty}
+                        onChange={(e) => setProductCart((prev) => prev.map((x, i) => i === idx ? { ...x, qty: e.target.value } : x))}
+                        className="w-20 p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-black text-center text-sm text-slate-900"
+                      />
+                      <span className="font-black text-slate-900 text-sm w-16 text-right">₹{(Number(cItem.qty || 0) * Number(cItem.price)).toFixed(0)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setProductCart((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="flex justify-between items-center pt-2 border-t border-slate-200 px-1">
+                    <span className="font-black text-slate-600 text-xs uppercase">Grand Total:</span>
+                    <span className="font-black text-xl text-purple-700">
+                      ₹{productCart.reduce((s, i) => s + Number(i.price) * Number(i.qty || 0), 0).toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Payment Status: Cash/UPI vs Udhar */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProductPayStatus('paid')}
+                  className={`py-2.5 rounded-xl text-xs font-black border ${productPayStatus === 'paid' ? 'bg-green-600 text-white border-green-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                >
+                  ✓ Paid (Cash / UPI)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProductPayStatus('udhar')}
+                  className={`py-2.5 rounded-xl text-xs font-black border ${productPayStatus === 'udhar' ? 'bg-orange-600 text-white border-orange-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                >
+                  Udhar (खाते में जोड़ें)
+                </button>
+              </div>
+
+              {productPayStatus === 'paid' && (
+                <div className="flex gap-2">
+                  {(['Cash', 'UPI'] as const).map((m) => (
+                    <button
+                      type="button"
+                      key={m}
+                      onClick={() => setProductPayMode(m)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-black border ${productPayMode === m ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Customer Search / Walk-in Details */}
+              <div className="space-y-2">
+                <label className="text-xs font-black text-slate-600 uppercase">
+                  Customer ({productPayStatus === 'paid' ? 'Optional - Walk-in' : 'Select or Type Name *'})
+                </label>
+                <input
+                  type="text"
+                  placeholder="पुराना ग्राहक सर्च करें (या नीचे नया नाम लिखें)..."
+                  value={personSearch}
+                  onChange={(e) => { setPersonSearch(toTitleCase(e.target.value)); setSelectedPerson(null); }}
+                  className="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-purple-500"
+                />
+                {personSearch && !selectedPerson && (
+                  <div className="max-h-28 overflow-y-auto bg-white border border-slate-200 rounded-xl divide-y">
+                    {customers
+                      .filter((c) => c.name.toLowerCase().includes(personSearch.toLowerCase()) || (c.phone || '').includes(personSearch))
+                      .map((c) => (
+                        <div
+                          key={c.id}
+                          onClick={() => { setSelectedPerson(c); setPersonSearch(c.name); }}
+                          className="p-2.5 hover:bg-purple-50 cursor-pointer flex justify-between text-xs font-black"
+                        >
+                          <span>{c.name}</span>
+                          <span className="text-slate-400">{c.phone}</span>
+                        </div>
+                      ))}
+                  </div>
+                )}
+
+                {!selectedPerson && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Walk-in Name (Optional)"
+                      value={walkinInfo.name}
+                      onChange={(e) => setWalkinInfo({ ...walkinInfo, name: toTitleCase(e.target.value) })}
+                      className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 outline-none"
+                    />
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      placeholder="Mobile No. (Optional)"
+                      value={walkinInfo.phone}
+                      onChange={(e) => setWalkinInfo({ ...walkinInfo, phone: e.target.value.replace(/\D/g, '') })}
+                      className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-900 outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleSaveProductSale(false)}
+                  className="py-3.5 bg-slate-900 text-white rounded-xl font-black text-xs uppercase flex items-center justify-center gap-1.5"
+                >
+                  <Save size={15} /> Save Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveProductSale(true)}
+                  className="py-3.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl font-black text-xs uppercase flex items-center justify-center gap-1.5 shadow-lg"
+                >
+                  <Printer size={15} /> Save & Print
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 3E: RE-EDIT TRANSACTION / MOVE TO UDHAR            */}
+      {/* ======================================================== */}
+      {modal === 'edit_tx' && editTx && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 max-h-[92vh] flex flex-col">
+            <div className="p-5 bg-slate-900 text-white flex justify-between items-center shrink-0">
+              <div>
+                <p className="text-[10px] font-black uppercase text-orange-400">Re-Edit Bill / Move to Udhar</p>
+                <h3 className="text-lg font-black uppercase">बिल सुधारें या उधार में जोड़ें</h3>
+              </div>
+              <button onClick={() => { setModal(null); setEditTx(null); }} className="p-2 bg-white/20 rounded-full"><X size={18} /></button>
+            </div>
+
+            <form onSubmit={handleSaveEditTx} className="p-6 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditTxForm({ ...editTxForm, paymentStatus: 'paid' })}
+                  className={`py-2.5 rounded-xl text-xs font-black border ${editTxForm.paymentStatus === 'paid' ? 'bg-green-600 text-white border-green-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                >
+                  ✓ Paid (Cash/UPI)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditTxForm({ ...editTxForm, paymentStatus: 'udhar' })}
+                  className={`py-2.5 rounded-xl text-xs font-black border ${editTxForm.paymentStatus === 'udhar' ? 'bg-orange-600 text-white border-orange-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                >
+                  Udhar (बाकी में डालें)
+                </button>
+              </div>
+
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Link Existing Customer (Optional)</label>
+                <select
+                  value={editTxForm.personId}
+                  onChange={(e) => {
+                    const c = customers.find((x) => x.id === e.target.value);
+                    setEditTxForm({
+                      ...editTxForm,
+                      personId: e.target.value,
+                      personName: c ? c.name : '',
+                      personPhone: c ? (c.phone || '') : ''
+                    });
+                  }}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                >
+                  <option value="">-- नया नाम नीचे लिखें / Walk-in --</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name} ({c.phone || 'No No.'})</option>
+                  ))}
+                </select>
+              </div>
+
+              {!editTxForm.personId && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Customer Name {editTxForm.paymentStatus === 'udhar' ? '*' : ''}</label>
+                    <input
+                      type="text"
+                      placeholder="ग्राहक का नाम..."
+                      value={editTxForm.personName}
+                      onChange={(e) => setEditTxForm({ ...editTxForm, personName: toTitleCase(e.target.value) })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Mobile No.</label>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      placeholder="10 Digit No."
+                      value={editTxForm.personPhone}
+                      onChange={(e) => setEditTxForm({ ...editTxForm, personPhone: e.target.value.replace(/\D/g, '') })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {editTx.entryType === 'Sale' ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Liters</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={editTxForm.liters}
+                      onChange={(e) => setEditTxForm({ ...editTxForm, liters: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-slate-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-slate-600 uppercase">Rate (₹)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={editTxForm.rate}
+                      onChange={(e) => setEditTxForm({ ...editTxForm, rate: e.target.value })}
+                      className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-slate-900 outline-none"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Total Amount (₹)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={editTxForm.amount}
+                    onChange={(e) => setEditTxForm({ ...editTxForm, amount: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-xl text-slate-900 outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Items / Note</label>
+                <input
+                  type="text"
+                  value={editTxForm.note}
+                  onChange={(e) => setEditTxForm({ ...editTxForm, note: toTitleCase(e.target.value) })}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                />
+              </div>
+
+              <button type="submit" className="w-full py-4 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black uppercase shadow-lg">
+                {editTxForm.paymentStatus === 'udhar' ? 'Save & Move to Udhar' : 'Update Bill'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* ======================================================== */}
       {/* MODAL 4: FULL FARMER / CUSTOMER PROFILE & PASSBOOK       */}
       {/* ======================================================== */}
       {modal === 'profile' && profilePerson && (
