@@ -1504,7 +1504,13 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                     onClick={() => setActiveTab('products')}
                     className="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3.5 py-3 rounded-xl text-xs font-black border border-slate-200"
                   >
-                    Items/Stock ({allProducts.length})
+                    Items ({allProducts.length})
+                  </button>
+                  <button
+                    onClick={() => { setExpenseForm({ title: '', category: 'Petrol / Transport', amount: '', mode: 'Cash', note: '' }); setModal('add_expense'); }}
+                    className="bg-red-50 hover:bg-red-100 text-red-700 px-3.5 py-3 rounded-xl text-xs font-black border border-red-200"
+                  >
+                    + Kharcha
                   </button>
                 </div>
               </div>
@@ -1514,6 +1520,44 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                 <StatCard label="Today Sale" value={`₹${todaySaleAmt.toFixed(0)}`} sub={`Milk: ${todaySaleLiters.toFixed(1)} L`} color="green" />
                 <StatCard label="Payable (Farmers)" value={`₹${totalPayable.toFixed(0)}`} sub={`${farmers.length} Farmers`} color="red" />
                 <StatCard label="Receivable (Cust.)" value={`₹${totalReceivable.toFixed(0)}`} sub={`${customers.length} Customers`} color="orange" />
+              </div>
+
+              {/* LIVE MILK STOCK BALANCE & GALLA SUMMARY BAR */}
+              <div className="bg-slate-900 text-white p-5 rounded-3xl shadow-md grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                <div className="flex items-center justify-between gap-3 md:border-r md:border-slate-700 md:pr-5">
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-blue-400 tracking-wider">आज का दूध स्टॉक (Milk Balance)</p>
+                    <p className="text-xs font-bold text-slate-300 mt-1">
+                      आया: {todayClosing.buyLiters.toFixed(1)}L (AM {todayClosing.buyAM.toFixed(1)} / PM {todayClosing.buyPM.toFixed(1)})
+                      <br />
+                      बिका: {todayClosing.saleLiters.toFixed(1)}L (AM {todayClosing.saleMilkAM.toFixed(1)} / PM {todayClosing.saleMilkPM.toFixed(1)})
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] font-black uppercase text-slate-400">बचा हुआ दूध</p>
+                    <p className={`text-2xl font-black ${todayClosing.milkLeftLiters >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                      {todayClosing.milkLeftLiters.toFixed(1)} L
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-orange-400 tracking-wider">आज का गल्ला और मुनाफ़ा</p>
+                    <p className="text-xs font-bold text-slate-300 mt-1">
+                      गल्ला कैश: <span className="text-white font-black">₹{todayClosing.netGallaCash.toFixed(0)}</span> | खर्चा: <span className="text-red-300 font-black">₹{todayClosing.expensesAmt.toFixed(0)}</span>
+                    </p>
+                    <p className="text-xs font-bold text-slate-300 mt-0.5">
+                      शुद्ध मुनाफ़ा (Profit): <span className={todayClosing.netProfit >= 0 ? 'text-green-400 font-black' : 'text-red-400 font-black'}>₹{todayClosing.netProfit.toFixed(0)}</span>
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('galla')}
+                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-xs font-black shrink-0"
+                  >
+                    Open Galla →
+                  </button>
+                </div>
               </div>
 
               <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
