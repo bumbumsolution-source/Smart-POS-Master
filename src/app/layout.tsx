@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Bum Bum Cafe | Premium Ordering",
   description: "Luxury Dining Experience at bbcafe.in",
   openGraph: {
-    title: "Bum Bum Cafe | Premium Ordering",
+    title: "bumbumsolution | Premium Ordering",
     description: "Luxury Dining Experience at bbcafe.in",
     url: "https://bb-cafe-app.vercel.app",
     siteName: "Bum Bum Cafe",
