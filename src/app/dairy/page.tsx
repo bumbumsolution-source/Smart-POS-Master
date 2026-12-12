@@ -2055,6 +2055,126 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
               </div>
             </div>
           )}
+          {/* ================= TAB: GALLA CLOSING & EXPENSES ================= */}
+          {activeTab === 'galla' && (
+            <div className="space-y-5 max-w-6xl mx-auto">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap justify-between items-center gap-3">
+                <div>
+                  <h2 className="font-black text-slate-900 text-base uppercase flex items-center gap-2">
+                    <TrendingUp size={18} className="text-blue-600" /> Daily Galla Closing & Profit
+                  </h2>
+                  <p className="text-xs font-bold text-slate-500">दूध स्टॉक, नकद गल्ला, और दुकान के खर्चे</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    value={gallaDate}
+                    onChange={(e) => setGallaDate(e.target.value)}
+                    className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-slate-900 outline-none"
+                  />
+                  <button
+                    onClick={() => { setExpenseForm({ title: '', category: 'Petrol / Transport', amount: '', mode: 'Cash', note: '' }); setModal('add_expense'); }}
+                    className="bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-1 shadow"
+                  >
+                    <Plus size={15} /> Add Kharcha
+                  </button>
+                  <button
+                    onClick={() => printGallaClosing(gallaStats)}
+                    className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 shadow"
+                  >
+                    <Printer size={15} /> Print Closing
+                  </button>
+                </div>
+              </div>
+
+              {/* 1. MILK STOCK BALANCE */}
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
+                <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider flex items-center gap-2">
+                  <Droplets size={16} className="text-blue-600" /> Milk Stock Balance ({gallaDate})
+                </h3>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl">
+                    <p className="text-[10px] font-black uppercase text-blue-700">दूध आया (Buy)</p>
+                    <p className="text-xl md:text-2xl font-black text-blue-900 mt-1">{gallaStats.buyLiters.toFixed(1)} L</p>
+                    <p className="text-[11px] font-bold text-blue-700">AM: {gallaStats.buyAM.toFixed(1)}L | PM: {gallaStats.buyPM.toFixed(1)}L</p>
+                  </div>
+                  <div className="p-4 bg-green-50 border border-green-200 rounded-2xl">
+                    <p className="text-[10px] font-black uppercase text-green-700">दूध बिका (Sale)</p>
+                    <p className="text-xl md:text-2xl font-black text-green-900 mt-1">{gallaStats.saleLiters.toFixed(1)} L</p>
+                    <p className="text-[11px] font-bold text-green-700">AM: {gallaStats.saleMilkAM.toFixed(1)}L | PM: {gallaStats.saleMilkPM.toFixed(1)}L</p>
+                  </div>
+                  <div className={`p-4 border rounded-2xl ${gallaStats.milkLeftLiters >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
+                    <p className="text-[10px] font-black uppercase text-slate-600">बचा हुआ दूध</p>
+                    <p className={`text-xl md:text-2xl font-black mt-1 ${gallaStats.milkLeftLiters >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                      {gallaStats.milkLeftLiters.toFixed(1)} L
+                    </p>
+                    <p className="text-[11px] font-bold text-slate-500">दही / पनीर / खोया स्टॉक</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. GALLA CASH FLOW & BUSINESS PROFIT */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
+                  <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider">गल्ला कैश हिसाब (Cash In Hand)</h3>
+                  <div className="space-y-2 text-sm font-bold">
+                    <div className="flex justify-between text-slate-600"><span>नकद/UPI बिक्री (+):</span><span className="text-green-700">+ ₹{gallaStats.paidSalesAmt.toFixed(0)}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>ग्राहक उधार जमा (+):</span><span className="text-green-700">+ ₹{gallaStats.custJamaAmt.toFixed(0)}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>किसानों को पेमेंट (-):</span><span className="text-red-600">- ₹{gallaStats.farmerPaidAmt.toFixed(0)}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>दुकान का खर्चा (-):</span><span className="text-red-600">- ₹{gallaStats.expensesAmt.toFixed(0)}</span></div>
+                    <div className="pt-2 border-t border-slate-200 flex justify-between text-lg font-black">
+                      <span>गल्ले में बचा कैश:</span>
+                      <span className={gallaStats.netGallaCash >= 0 ? 'text-green-700' : 'text-red-600'}>₹{gallaStats.netGallaCash.toFixed(0)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
+                  <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider">आज का शुद्ध मुनाफ़ा (Net Business Profit)</h3>
+                  <div className="space-y-2 text-sm font-bold">
+                    <div className="flex justify-between text-slate-600"><span>कुल बिक्री (Cash + Udhar):</span><span className="text-blue-700">₹{gallaStats.totalSalesValue.toFixed(0)}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>जिसमें उधार गया:</span><span className="text-orange-600">₹{gallaStats.udharSalesAmt.toFixed(0)}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>दूध खरीद लागत (-):</span><span className="text-red-600">- ₹{gallaStats.buyAmt.toFixed(0)}</span></div>
+                    <div className="flex justify-between text-slate-600"><span>दुकान का खर्चा (-):</span><span className="text-red-600">- ₹{gallaStats.expensesAmt.toFixed(0)}</span></div>
+                    <div className="pt-2 border-t border-slate-200 flex justify-between text-lg font-black">
+                      <span>असली मुनाफ़ा (Net Profit):</span>
+                      <span className={gallaStats.netProfit >= 0 ? 'text-emerald-700' : 'text-red-600'}>₹{gallaStats.netProfit.toFixed(0)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. EXPENSES LIST FOR SELECTED DATE */}
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
+                <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider">
+                  खर्चों की लिस्ट ({gallaDate}) — Total: ₹{gallaStats.expensesAmt.toFixed(0)}
+                </h3>
+                {gallaStats.dayExpenses.length === 0 ? (
+                  <p className="text-center py-8 text-slate-400 font-bold text-sm">इस तारीख को कोई खर्चा दर्ज नहीं हुआ है।</p>
+                ) : (
+                  <div className="space-y-2">
+                    {sortDesc(gallaStats.dayExpenses).map((ex) => (
+                      <div key={ex.id} className="flex justify-between items-center p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+                        <div>
+                          <p className="font-black text-slate-900 text-sm">{ex.title}</p>
+                          <p className="text-xs font-bold text-slate-500">{ex.category} | {ex.mode} {ex.note ? `| ${ex.note}` : ''}</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-black text-red-600 text-base">- ₹{ex.amount}</span>
+                          <button
+                            onClick={() => handleDeleteExpense(ex.id)}
+                            className="p-2 bg-red-50 hover:bg-red-500 text-red-600 hover:text-white rounded-xl"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           {/* ================= TAB: PRODUCTS & STOCK ================= */}
           {activeTab === 'products' && (
             <div className="space-y-5 max-w-6xl mx-auto">
