@@ -1261,7 +1261,8 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
         <nav className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto">
           <SideBtn active={activeTab === 'dashboard'} icon={<LayoutDashboard size={20} />} label="Dashboard" onClick={() => setActiveTab('dashboard')} open={isSidebarOpen} />
          <SideBtn active={activeTab === 'route'} icon={<Truck size={20} />} label="Delivery Route" onClick={() => setActiveTab('route')} open={isSidebarOpen} />
-          <SideBtn active={activeTab === 'udhar'} icon={<Wallet size={20} />} label="Udhar Khata" onClick={() => setActiveTab('udhar')} open={isSidebarOpen} />
+         <SideBtn active={activeTab === 'udhar'} icon={<Wallet size={20} />} label="Udhar Khata" onClick={() => setActiveTab('udhar')} open={isSidebarOpen} />
+          <SideBtn active={activeTab === 'products'} icon={<Package size={20} />} label="Products & Stock" onClick={() => setActiveTab('products')} open={isSidebarOpen} />
           <SideBtn active={activeTab === 'farmers'} icon={<Users size={20} />} label="Farmers (Buy)" onClick={() => { setActiveTab('farmers'); setListSearch(''); }} open={isSidebarOpen} />
           <SideBtn active={activeTab === 'customers'} icon={<ShoppingCart size={20} />} label="Customers (Sell)" onClick={() => { setActiveTab('customers'); setListSearch(''); }} open={isSidebarOpen} />
           <SideBtn active={activeTab === 'reports'} icon={<BarChart3 size={20} />} label="Reports" onClick={() => setActiveTab('reports')} open={isSidebarOpen} />
