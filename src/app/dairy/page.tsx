@@ -3366,6 +3366,87 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
         </div>
       )}
       {/* ======================================================== */}
+      {/* MODAL 3F: ADD SHOP EXPENSE (KHARCHA)                     */}
+      {/* ======================================================== */}
+      {modal === 'add_expense' && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+            <div className="p-5 bg-red-600 text-white flex justify-between items-center">
+              <div>
+                <p className="text-[10px] font-black uppercase opacity-80">Daily Expense Entry</p>
+                <h3 className="text-lg font-black uppercase">दुकान का खर्चा जोड़ें</h3>
+              </div>
+              <button onClick={() => setModal(null)} className="p-2 bg-white/20 rounded-full"><X size={18} /></button>
+            </div>
+            <form onSubmit={handleSaveExpense} className="p-6 space-y-4">
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">खर्चे का नाम *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="जैसे: बाइक पेट्रोल, बर्फ, पन्नी, चाय-नाश्ता"
+                  value={expenseForm.title}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, title: toTitleCase(e.target.value) })}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-red-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Category</label>
+                  <select
+                    value={expenseForm.category}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  >
+                    <option value="Petrol / Transport">Petrol / गाड़ी</option>
+                    <option value="Ice / Packing">बर्फ / थैली</option>
+                    <option value="Staff Salary">स्टाफ सैलरी</option>
+                    <option value="Electricity / Rent">बिजली / किराया</option>
+                    <option value="Other Expense">अन्य खर्चा</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-600 uppercase">Payment Mode</label>
+                  <select
+                    value={expenseForm.mode}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, mode: e.target.value })}
+                    className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                  >
+                    <option value="Cash">Cash (गल्ले से)</option>
+                    <option value="UPI">UPI / Online</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Amount (₹) *</label>
+                <input
+                  type="number"
+                  step="1"
+                  required
+                  placeholder="0.00"
+                  value={expenseForm.amount}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
+                  className="w-full mt-1 p-3.5 bg-red-50 border-2 border-red-200 rounded-xl font-black text-2xl text-red-700 outline-none focus:border-red-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-black text-slate-600 uppercase">Note (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="कोई विवरण..."
+                  value={expenseForm.note}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, note: toTitleCase(e.target.value) })}
+                  className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
+                />
+              </div>
+              <button type="submit" className="w-full py-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black uppercase shadow-lg">
+                Save Kharcha
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* ======================================================== */}
       {/* MODAL 4: FULL FARMER / CUSTOMER PROFILE & PASSBOOK       */}
       {/* ======================================================== */}
       {modal === 'profile' && profilePerson && (
