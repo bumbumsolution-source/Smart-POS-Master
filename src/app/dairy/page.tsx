@@ -2111,7 +2111,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                     <input
                       type="text"
                       value={dairySettings.name}
-                      onChange={(e) => setDairySettings({ ...dairySettings, name: e.target.value })}
+                      onChange={(e) => setDairySettings({ ...dairySettings, name: toTitleCase(e.target.value) })}
                       className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500"
                     />
                   </div>
@@ -2128,7 +2128,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                     <label className="text-xs font-black text-slate-600 uppercase">Dairy Address</label>
                     <textarea
                       value={dairySettings.address}
-                      onChange={(e) => setDairySettings({ ...dairySettings, address: e.target.value })}
+                      onChange={(e) => setDairySettings({ ...dairySettings, address: toTitleCase(e.target.value) })}
                       className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-blue-500 h-24"
                     />
                   </div>
@@ -2247,7 +2247,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                   required
                   placeholder="पूरा नाम लिखें..."
                   value={personForm.name}
-                  onChange={(e) => setPersonForm({ ...personForm, name: e.target.value })}
+                  onChange={(e) => setPersonForm({ ...personForm, name: toTitleCase(e.target.value) })}
                   className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
                 />
               </div>
@@ -2335,7 +2335,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                   type="text"
                   placeholder="गाँव या मोहल्ला..."
                   value={personForm.address}
-                  onChange={(e) => setPersonForm({ ...personForm, address: e.target.value })}
+                  onChange={(e) => setPersonForm({ ...personForm, address: toTitleCase(e.target.value) })}
                   className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500"
                 />
               </div>
@@ -2495,7 +2495,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                       type="text"
                       placeholder="Cow / Buffalo"
                       value={milkForm.note}
-                      onChange={(e) => setMilkForm({ ...milkForm, note: e.target.value })}
+                      onChange={(e) => setMilkForm({ ...milkForm, note: toTitleCase(e.target.value) })}
                       className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
                     />
                   </div>
@@ -2600,7 +2600,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                     type="text"
                     placeholder="Optional note"
                     value={paymentForm.note}
-                    onChange={(e) => setPaymentForm({ ...paymentForm, note: e.target.value })}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, note: toTitleCase(e.target.value) })}
                     className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none"
                   />
                 </div>
@@ -2655,7 +2655,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                   type="text"
                   placeholder="जैसे: 1kg घी, पनीर, या नकद उधार"
                   value={udharForm.note}
-                  onChange={(e) => setUdharForm({ ...udharForm, note: e.target.value })}
+                  onChange={(e) => setUdharForm({ ...udharForm, note: toTitleCase(e.target.value) })}
                   className="w-full mt-1 p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-900 outline-none focus:border-orange-500"
                 />
               </div>
