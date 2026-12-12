@@ -2784,13 +2784,17 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                           <p className="font-black text-orange-700 text-sm">
                             Extra Udhar ({r.note || 'Cash/Item'})
                           </p>
+                        ) : r.entryType === 'ProductSale' ? (
+                          <p className="font-black text-purple-700 text-sm">
+                            Items: {r.note || 'Dairy Products'}
+                          </p>
                         ) : (
                           <p className="font-black text-slate-900 text-sm">
                             {r.liters} Ltr {r.fat ? `@ ${r.fat}% Fat` : ''}
                           </p>
                         )}
                         <p className="text-xs font-bold text-slate-500">
-                          {r.entryType === 'Payment' ? (r.note || 'Cash Settlement') : r.entryType === 'Udhar' ? 'Udhar Khata Entry' : `Rate: ₹${r.rate}/L ${r.note ? `| ${r.note}` : ''}`}
+                          {r.entryType === 'Payment' ? (r.note || 'Cash Settlement') : r.entryType === 'Udhar' ? 'Udhar Khata Entry' : r.entryType === 'ProductSale' ? `Mode: ${r.paymentMode || 'Udhar'}` : `Rate: ₹${r.rate}/L ${r.note ? `| ${r.note}` : ''}`}
                         </p>
                       </div>
                     </div>
