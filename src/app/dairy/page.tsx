@@ -1434,6 +1434,8 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                 ? 'Daily Delivery Route'
                 : activeTab === 'udhar'
                 ? 'Udhar Khata (Credit Ledger)'
+               : activeTab === 'galla'
+                ? 'Galla Closing & Expenses'
                 : activeTab === 'products'
                 ? 'Paneer, Khoya & Dairy Products'
                 : activeTab === 'farmers'
