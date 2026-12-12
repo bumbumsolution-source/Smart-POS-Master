@@ -609,6 +609,248 @@ export default function MilkDairySaaS() {
     }
   };
 
+  // --- PRODUCTS CRUD & PRODUCT SALE ---
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !productForm.name.trim() || !productForm.price) return showToast('नाम और रेट ज़रूरी है!', 'error');
+    const payload = {
+      shopId: user.uid,
+      name: toTitleCase(productForm.name.trim()),
+      unit: productForm.unit,
+      price: Number(productForm.price),
+      stock: Number(productForm.stock) || 0,
+      createdAtMs: Date.now()
+    };
+    try {
+      if (productForm.id) {
+        await updateDoc(doc(db, 'dairy_products', productForm.id), payload);
+        showToast('प्रोडक्ट अपडेट हो गया!');
+      } else {
+        await addDoc(collection(db, 'dairy_products'), payload);
+        showToast('नया प्रोडक्ट जुड़ गया!');
+      }
+      setProductForm({ id: '', name: '', unit: 'Kg', price: '', stock: '' });
+      setModal(null);
+    } catch (err: any) {
+      showToast('Error: ' + err.message, 'error');
+    }
+  };
+
+  const addToProductCart = (prod: any) => {
+    setProductCart((prev) => {
+      const exists = prev.find((i) => i.id === prod.id);
+      if (exists) return prev.map((i) => i.id === prod.id ? { ...i, qty: Number((i.qty + 1).toFixed(2)) } : i);
+      return [...prev, { id: prod.id, name: prod.name, unit: prod.unit, price: prod.price, qty: 1 }];
+    });
+  };
+
+  const openProductSaleModal = () => {
+    setSelectedPerson(null);
+    setPersonSearch('');
+    setWalkinInfo({ name: '', phone: '' });
+    setProductCart([]);
+    setProductPayStatus('paid');
+    setProductPayMode('Cash');
+    setModal('product_sell');
+  };
+
+  const handleSaveProductSale = async (shouldPrint: boolean) => {
+    if (!user || productCart.length === 0) return showToast('कार्ट में कम से कम 1 आइटम जोड़ें!', 'error');
+    const totalAmt = Number(productCart.reduce((s, i) => s + Number(i.price) * Number(i.qty), 0).toFixed(2));
+    if (totalAmt <= 0) return showToast('सही मात्रा और रेट डालें!', 'error');
+    if (productPayStatus === 'udhar' && !selectedPerson && !walkinInfo.name.trim()) {
+      return showToast('उधार के लिए ग्राहक चुनें या नाम लिखें!', 'error');
+    }
+
+    try {
+      const batch = writeBatch(db);
+      let finalPersonId = selectedPerson?.id || 'walkin';
+      let finalPersonName = selectedPerson?.name || toTitleCase(walkinInfo.name.trim()) || 'Walk-in Cash';
+      let finalPersonPhone = selectedPerson?.phone || walkinInfo.phone.trim();
+
+      if (productPayStatus === 'udhar') {
+        if (selectedPerson) {
+          batch.update(doc(db, 'dairy_customers', selectedPerson.id), {
+            balance: Number(((selectedPerson.balance || 0) + totalAmt).toFixed(2))
+          });
+        } else {
+          const newCustRef = doc(collection(db, 'dairy_customers'));
+          finalPersonId = newCustRef.id;
+          batch.set(newCustRef, {
+            shopId: user.uid,
+            name: finalPersonName,
+            code: String(Math.floor(100 + Math.random() * 900)),
+            phone: finalPersonPhone,
+            address: '',
+            customRate: 0,
+            routeOrder: customers.length + 1,
+            morningQty: 0,
+            eveningQty: 0,
+            balance: totalAmt,
+            totalMilk: 0,
+            createdAtMs: Date.now()
+          });
+        }
+      }
+
+      productCart.forEach((cItem) => {
+        const prod = allProducts.find((p) => p.id === cItem.id);
+        if (prod && prod.stock > 0) {
+          batch.update(doc(db, 'dairy_products', prod.id), {
+            stock: Math.max(0, Number((prod.stock - Number(cItem.qty)).toFixed(2)))
+          });
+        }
+      });
+
+      const saleRecord = {
+        shopId: user.uid,
+        personId: finalPersonId,
+        personName: finalPersonName,
+        personPhone: finalPersonPhone,
+        date: todayStr,
+        shift,
+        liters: 0,
+        fat: 0,
+        snf: 0,
+        rate: 0,
+        amount: totalAmt,
+        items: productCart.map((i) => ({ name: i.name, unit: i.unit, qty: Number(i.qty), price: Number(i.price) })),
+        paymentStatus: productPayStatus,
+        paymentMode: productPayStatus === 'paid' ? productPayMode : 'Udhar',
+        note: productCart.map((i) => `${i.name} (${i.qty}${i.unit})`).join(', '),
+        entryType: 'ProductSale',
+        createdAtMs: Date.now(),
+        timestamp: serverTimestamp()
+      };
+
+      batch.set(doc(collection(db, 'dairy_sales')), saleRecord);
+      await batch.commit();
+      showToast(productPayStatus === 'udhar' ? 'प्रोडक्ट उधार बिल सेव हो गया!' : 'प्रोडक्ट नकद बिल सेव हो गया!');
+      if (shouldPrint) printReceipt(saleRecord, 'ProductSale');
+      setModal(null);
+      setProductCart([]);
+    } catch (err: any) {
+      showToast('Save failed: ' + err.message, 'error');
+    }
+  };
+
+  // --- RE-EDIT BILL & MOVE TO UDHAR ---
+  const openEditTxModal = (tx: any, forceUdhar = false) => {
+    setEditTx(tx);
+    setEditTxForm({
+      personId: tx.personId === 'walkin' ? '' : (tx.personId || ''),
+      personName: tx.personName === 'Walk-in Cash' ? '' : (tx.personName || ''),
+      personPhone: tx.personPhone || '',
+      liters: tx.liters ? String(tx.liters) : '',
+      rate: tx.rate ? String(tx.rate) : '',
+      amount: String(tx.amount || ''),
+      note: tx.note || '',
+      paymentStatus: forceUdhar ? 'udhar' : (tx.paymentStatus || 'udhar'),
+      paymentMode: tx.paymentMode === 'UPI' ? 'UPI' : 'Cash'
+    });
+    setModal('edit_tx');
+  };
+
+  const handleSaveEditTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !editTx) return;
+
+    const wasUdhar = editTx.paymentStatus !== 'paid';
+    const nowUdhar = editTxForm.paymentStatus === 'udhar';
+    const oldAmt = Number(editTx.amount || 0);
+    const newLiters = editTx.entryType === 'Sale' ? (parseFloat(editTxForm.liters) || 0) : 0;
+    const newRate = editTx.entryType === 'Sale' ? (parseFloat(editTxForm.rate) || 0) : 0;
+    const newAmt = editTx.entryType === 'Sale' && newLiters > 0 && newRate > 0
+      ? Number((newLiters * newRate).toFixed(2))
+      : Number((parseFloat(editTxForm.amount) || 0).toFixed(2));
+
+    if (newAmt <= 0) return showToast('सही राशि दर्ज करें!', 'error');
+    if (nowUdhar && !editTxForm.personId && !editTxForm.personName.trim()) {
+      return showToast('उधार के लिए ग्राहक का नाम लिखें या लिस्ट से चुनें!', 'error');
+    }
+
+    try {
+      const batch = writeBatch(db);
+      const oldPersonId = editTx.personId && editTx.personId !== 'walkin' ? editTx.personId : '';
+      let finalPersonId = editTxForm.personId || (nowUdhar ? '' : 'walkin');
+      let finalPersonName = toTitleCase(editTxForm.personName.trim()) || (nowUdhar ? '' : 'Walk-in Cash');
+      const finalPersonPhone = editTxForm.personPhone.trim();
+
+      // Create new customer automatically if converting Walk-in to Udhar without existing customer
+      if (nowUdhar && !finalPersonId) {
+        const newCustRef = doc(collection(db, 'dairy_customers'));
+        finalPersonId = newCustRef.id;
+        batch.set(newCustRef, {
+          shopId: user.uid,
+          name: finalPersonName,
+          code: String(Math.floor(100 + Math.random() * 900)),
+          phone: finalPersonPhone,
+          address: '',
+          customRate: 0,
+          routeOrder: customers.length + 1,
+          morningQty: 0,
+          eveningQty: 0,
+          balance: newAmt,
+          totalMilk: newLiters,
+          createdAtMs: Date.now()
+        });
+      }
+
+      // Adjust balances if old customer existed or selected customer exists
+      if (oldPersonId && oldPersonId === finalPersonId) {
+        const oldCust = customers.find((c) => c.id === oldPersonId);
+        if (oldCust) {
+          const balDelta = (nowUdhar ? newAmt : 0) - (wasUdhar ? oldAmt : 0);
+          const milkDelta = newLiters - (editTx.liters || 0);
+          batch.update(doc(db, 'dairy_customers', oldPersonId), {
+            balance: Number(((oldCust.balance || 0) + balDelta).toFixed(2)),
+            totalMilk: Math.max(0, Number(((oldCust.totalMilk || 0) + milkDelta).toFixed(2))),
+            ...(finalPersonPhone ? { phone: finalPersonPhone } : {})
+          });
+        }
+      } else {
+        if (oldPersonId) {
+          const oldCust = customers.find((c) => c.id === oldPersonId);
+          if (oldCust) {
+            batch.update(doc(db, 'dairy_customers', oldPersonId), {
+              balance: Number(((oldCust.balance || 0) - (wasUdhar ? oldAmt : 0)).toFixed(2)),
+              totalMilk: Math.max(0, Number(((oldCust.totalMilk || 0) - (editTx.liters || 0)).toFixed(2)))
+            });
+          }
+        }
+        if (editTxForm.personId && finalPersonId === editTxForm.personId) {
+          const newCust = customers.find((c) => c.id === finalPersonId);
+          if (newCust) {
+            finalPersonName = newCust.name;
+            batch.update(doc(db, 'dairy_customers', finalPersonId), {
+              balance: Number(((newCust.balance || 0) + (nowUdhar ? newAmt : 0)).toFixed(2)),
+              totalMilk: Number(((newCust.totalMilk || 0) + newLiters).toFixed(2))
+            });
+          }
+        }
+      }
+
+      batch.update(doc(db, 'dairy_sales', editTx.id), {
+        personId: finalPersonId || 'walkin',
+        personName: finalPersonName,
+        personPhone: finalPersonPhone,
+        liters: newLiters,
+        rate: newRate,
+        amount: newAmt,
+        note: toTitleCase(editTxForm.note.trim()),
+        paymentStatus: editTxForm.paymentStatus,
+        paymentMode: nowUdhar ? 'Udhar' : editTxForm.paymentMode
+      });
+
+      await batch.commit();
+      showToast(nowUdhar ? 'बिल अपडेट होकर Udhar में जुड़ गया!' : 'बिल अपडेट हो गया!');
+      setModal(null);
+      setEditTx(null);
+    } catch (err: any) {
+      showToast('Update failed: ' + err.message, 'error');
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {
@@ -617,12 +859,12 @@ export default function MilkDairySaaS() {
         const rec = deleteTarget.item;
         const colName =
           rec.entryType === 'Purchase' ? 'dairy_records' :
-          rec.entryType === 'Sale' ? 'dairy_sales' :
+          (rec.entryType === 'Sale' || rec.entryType === 'ProductSale') ? 'dairy_sales' :
           rec.entryType === 'Udhar' ? 'dairy_udhar' : 'dairy_payments';
         batch.delete(doc(db, colName, rec.id));
 
         const userCol = profilePerson.type === 'farmer' ? 'dairy_farmers' : 'dairy_customers';
-        const diff = rec.entryType === 'Payment' ? +rec.amount : -rec.amount;
+        const diff = rec.entryType === 'Payment' ? +rec.amount : rec.paymentStatus === 'paid' ? 0 : -rec.amount;
         const milkDiff = rec.liters ? -rec.liters : 0;
         batch.update(doc(db, userCol, profilePerson.id), {
           balance: Number(((profilePerson.balance || 0) + diff).toFixed(2)),
