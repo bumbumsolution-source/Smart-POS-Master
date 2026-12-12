@@ -72,7 +72,7 @@ export default function MilkDairySaaS() {
   const [routeSkips, setRouteSkips] = useState<any[]>([]);
 
   // --- ROUTE & SEARCH & FILTER STATES ---
-  const todayStr = new Date().toISOString().split('T')[0];
+ const todayStr = new Date().toLocaleDateString('en-CA');
   const [routeDate, setRouteDate] = useState(todayStr);
   const [routeFilter, setRouteFilter] = useState<'all' | 'pending' | 'delivered' | 'absent'>('all');
   const [showAllInRoute, setShowAllInRoute] = useState(false);
@@ -793,7 +793,7 @@ export default function MilkDairySaaS() {
   const getFilteredReportData = () => {
     const today = new Date();
     const yest = new Date(); yest.setDate(today.getDate() - 1);
-    const yestStr = yest.toISOString().split('T')[0];
+    const yestStr = yest.toLocaleDateString('en-CA');
     const monthPrefix = todayStr.slice(0, 7);
 
     const combined = sortDesc([...allPurchases, ...allSales]);
