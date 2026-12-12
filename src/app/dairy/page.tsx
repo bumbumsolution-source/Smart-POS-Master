@@ -1575,7 +1575,7 @@ export default function MilkDairySaaS() {
 
               <button
                 onClick={async () => {
-                  await setDoc(doc(db, 'dairy_configs', user.uid), { ...dairySettings, shopId: user.uid }, { merge: true });
+                  await setDoc(doc(db, 'dairy_configs', user.uid), { ...dairySettings, shopId: user.uid, ownerEmail: user.email || '' }, { merge: true });
                   showToast('डेयरी सेटिंग्स क्लाउड में सेव हो गईं!');
                 }}
                 className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black uppercase tracking-wider shadow-lg transition-all"
