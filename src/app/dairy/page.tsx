@@ -164,13 +164,16 @@ export default function MilkDairySaaS() {
        const u8 = onSnapshot(query(collection(db, 'dairy_udhar'), where('shopId', '==', uid)), (s) =>
           setAllUdhar(s.docs.map((d) => ({ id: d.id, ...d.data() })))
         );
-        const u9 = onSnapshot(query(collection(db, 'dairy_products'), where('shopId', '==', uid)), (s) =>
+       const u9 = onSnapshot(query(collection(db, 'dairy_products'), where('shopId', '==', uid)), (s) =>
           setAllProducts(s.docs.map((d) => ({ id: d.id, ...d.data() })))
         );
+        const u10 = onSnapshot(query(collection(db, 'dairy_expenses'), where('shopId', '==', uid)), (s) =>
+          setAllExpenses(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+        );
 
-        return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); };
+        return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); u9(); u10(); };
       } else {
-        setFarmers([]); setCustomers([]); setAllPurchases([]); setAllSales([]); setAllPayments([]); setAllUdhar([]); setAllProducts([]); setRouteSkips([]);
+        setFarmers([]); setCustomers([]); setAllPurchases([]); setAllSales([]); setAllPayments([]); setAllUdhar([]); setAllProducts([]); setAllExpenses([]); setRouteSkips([]);
       }
     });
     return () => unsubAuth();
