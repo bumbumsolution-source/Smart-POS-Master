@@ -1098,10 +1098,10 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
 
   const shareOnWhatsApp = (person: any, historyList: any[]) => {
     const phone = String(person.phone || '').replace(/\D/g, '');
-    const latest = historyList.slice(0, 5).map((r) =>
+   const latest = historyList.slice(0, 5).map((r) =>
       r.entryType === 'Payment'
-        ? `• ${r.date}: Paid/Recd ₹${r.amount} (${r.mode})`
-        : `• ${r.date} (${r.shift}): ${r.liters}L @ ₹${r.rate} = ₹${r.amount}`
+        ? `• ${formatDate(r.date)}: Paid/Recd ₹${r.amount} (${r.mode})`
+        : `• ${formatDate(r.date)} (${r.shift}): ${r.liters}L @ ₹${r.rate} = ₹${r.amount}`
     ).join('\n');
 
     const msg = encodeURIComponent(
