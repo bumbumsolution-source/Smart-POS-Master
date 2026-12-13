@@ -3556,9 +3556,9 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                 profileHistory.map((r, i) => (
                   <div key={r.id || i} className="bg-white p-3.5 rounded-2xl border border-slate-200 flex justify-between items-center shadow-sm">
                     <div className="flex items-center gap-3">
-                     <div className={`text-center p-2 rounded-xl min-w-[54px] ${r.entryType === 'Payment' ? 'bg-purple-50 text-purple-700' : r.entryType === 'Udhar' ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-800'}`}>
+                     <div className={`text-center p-2 rounded-xl min-w-[78px] ${r.entryType === 'Payment' ? 'bg-purple-50 text-purple-700' : r.entryType === 'Udhar' ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-800'}`}>
                         <p className="text-[9px] font-black uppercase">{r.entryType === 'Payment' ? r.mode : r.entryType === 'Udhar' ? 'UDHAR' : r.shift}</p>
-                        <p className="font-black text-xs">{(r.date || '').slice(5)}</p>
+                        <p className="font-black text-[11px]">{formatDate(r.date)}</p>
                       </div>
                       <div>
                         {r.entryType === 'Payment' ? (
