@@ -1116,8 +1116,8 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
   const exportReportCSV = (data: any[]) => {
     if (data.length === 0) return showToast('Export करने के लिए कोई डेटा नहीं है!', 'error');
     const headers = ['Date', 'Shift', 'Type', 'Name', 'Liters', 'Fat%', 'Rate', 'Amount'];
-    const rows = data.map((r) => [
-      r.date, r.shift || '-', r.entryType, `"${r.personName}"`, r.liters || 0, r.fat || 0, r.rate || 0, r.amount || 0
+   const rows = data.map((r) => [
+      formatDate(r.date), r.shift || '-', r.entryType, `"${r.personName}"`, r.liters || 0, r.fat || 0, r.rate || 0, r.amount || 0
     ].join(','));
     const csv = 'data:text/csv;charset=utf-8,' + headers.join(',') + '\n' + rows.join('\n');
     const link = document.createElement('a');
@@ -2096,7 +2096,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
               {/* 1. MILK STOCK BALANCE */}
               <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
                 <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider flex items-center gap-2">
-                  <Droplets size={16} className="text-blue-600" /> Milk Stock Balance ({gallaDate})
+                  <Droplets size={16} className="text-blue-600" /> Milk Stock Balance ({formatDate(gallaDate)})
                 </h3>
                 <div className="grid grid-cols-3 gap-3">
                   <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl">
@@ -2153,7 +2153,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
               {/* 3. EXPENSES LIST FOR SELECTED DATE */}
               <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
                 <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider">
-                  खर्चों की लिस्ट ({gallaDate}) — Total: ₹{gallaStats.expensesAmt.toFixed(0)}
+                 खर्चों की लिस्ट ({formatDate(gallaDate)}) — Total: ₹{gallaStats.expensesAmt.toFixed(0)}
                 </h3>
                 {gallaStats.dayExpenses.length === 0 ? (
                   <p className="text-center py-8 text-slate-400 font-bold text-sm">इस तारीख को कोई खर्चा दर्ज नहीं हुआ है।</p>
@@ -2398,7 +2398,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
                     ) : (
                       reportData.map((r) => (
                         <tr key={r.id} className="hover:bg-slate-50">
-                          <td className="p-4">{r.date} <span className="text-xs text-slate-400">({r.shift})</span></td>
+                          <td className="p-4">{formatDate(r.date)} <span className="text-xs text-slate-400">({r.shift})</span></td>
                           <td className="p-4">
                             <span className={`text-[10px] font-black px-2 py-1 rounded-full uppercase ${r.entryType === 'Purchase' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}`}>
                               {r.entryType}
@@ -3624,7 +3624,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
             </div>
             <h3 className="text-lg font-black text-slate-900">सभी बाकी घरों की एंट्री करें?</h3>
             <p className="text-xs font-bold text-slate-500 mt-1 mb-6">
-              {routeDate} ({shift} Shift) के बचे हुए {routeStats.pendingCount} नियमित ग्राहकों ({routeStats.remainingLiters.toFixed(1)} L) की डिलीवरी एक साथ सेव हो जाएगी।
+              {formatDate(routeDate)} ({shift} Shift) के बचे हुए {routeStats.pendingCount} नियमित ग्राहकों ({routeStats.remainingLiters.toFixed(1)} L) की डिलीवरी एक साथ सेव हो जाएगी।
             </p>
             <div className="grid grid-cols-2 gap-3">
               <button
