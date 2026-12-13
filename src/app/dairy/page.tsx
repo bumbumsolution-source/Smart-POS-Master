@@ -922,7 +922,7 @@ export default function MilkDairySaaS() {
         <body onload="setTimeout(()=>{ window.print(); window.close(); }, 500);">
           <div class="center bold" style="font-size:15px;">${dairySettings.name}</div>
           <div class="center">DAILY GALLA & PROFIT CLOSING</div>
-          <div class="center">Date: ${gallaDate}</div>
+          <div class="center">Date: ${formatDate(gallaDate)}</div>
           <div class="line"></div>
           <div class="bold">MILK STOCK BALANCE</div>
           <div class="row"><span>Milk Buy (In):</span><span>${stats.buyLiters.toFixed(1)} L</span></div>
@@ -1020,7 +1020,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
           <div class="line"></div>
          <div class="center bold">${type === 'Purchase' ? 'MILK PURCHASE SLIP' : type === 'ProductSale' ? 'DAIRY PRODUCTS BILL' : type === 'Sale' ? 'MILK SALE BILL' : type === 'Udhar' ? 'EXTRA UDHAR SLIP' : 'PAYMENT RECEIPT'}</div>
           <div class="line"></div>
-          <div>Date: ${record.date} ${record.shift ? `| ${record.shift}` : ''}</div>
+          <div>Date: ${formatDate(record.date)} ${record.shift ? `| ${record.shift}` : ''}</div>
           <div>Name: ${record.personName} ${record.personPhone ? `(${record.personPhone})` : ''}</div>
           ${record.paymentMode ? `<div>Mode: ${record.paymentMode}</div>` : ''}
           <div class="line"></div>
@@ -1061,7 +1061,7 @@ const printReceipt = (record: any, type: 'Purchase' | 'Sale' | 'Payment' | 'Udha
 
     const rowsHtml = historyList.map((r) => `
       <tr>
-        <td>${r.date} (${r.shift || '-'})</td>
+        <td>${formatDate(r.date)} (${r.shift || '-'})</td>
         <td>${r.entryType === 'Payment' ? `Payment (${r.mode})` : `${r.entryType} - ${r.liters}L ${r.fat ? `@ ${r.fat}%` : ''}`}</td>
         <td>${r.rate ? `Rs.${r.rate}` : '-'}</td>
         <td style="text-align:right;font-weight:bold;">${r.entryType === 'Payment' ? `- Rs.${r.amount}` : `Rs.${r.amount}`}</td>
