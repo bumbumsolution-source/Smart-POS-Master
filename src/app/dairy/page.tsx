@@ -10,6 +10,12 @@ import {
 } from 'lucide-react';
 
 const toTitleCase = (str: string) => str.replace(/(?:^|\s)\S/g, (c) => c.toUpperCase());
+
+const formatDate = (d: string) => {
+  if (!d) return '';
+  const parts = d.split('-');
+  return parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : d;
+};
 // --- FIREBASE ---
 import { auth, db } from '@/lib/firebase';
 import {
